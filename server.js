@@ -757,6 +757,7 @@ app.get('/sitemap.xml', (req, res) => {
 app.get('/cover', async (req, res) => {
     const target = typeof req.query.u === 'string' ? req.query.u : '';
     if (!isAllowedCoverUrl(target)) {
+        res.set('Cache-Control', 'no-store');
         res.status(404).type('text/plain').send('Not Found');
         return;
     }
@@ -776,6 +777,7 @@ app.get('/cover', async (req, res) => {
         });
         res.sendFile(filePath);
     } catch (e) {
+        res.set('Cache-Control', 'no-store');
         res.status(404).type('text/plain').send('Not Found');
     }
 });
