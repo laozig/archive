@@ -914,6 +914,78 @@ function compareMediaItems(a, b, sortKey) {
     return (b.created || 0) - (a.created || 0);
 }
 
+var MOVIE_COVER_COLORS = {
+    movie: ['#1d3b53', '#3d7ea6'],
+    tv: ['#3a2b57', '#7c5fc4'],
+    anime: ['#1f4a40', '#4fae8e'],
+    docu: ['#4a3a22', '#b08a4f']
+};
+
+function splitMediaTitle(title) {
+    var raw = String(title || '').trim();
+    var year = '';
+    var yearMatch = raw.match(/\((\d{4}[^)]*)\)\s*$/);
+    if (yearMatch) {
+        year = yearMatch[1];
+        raw = raw.slice(0, yearMatch.index).trim();
+    }
+    var parts = raw.split(/\s+\/\s+/);
+    var zh = parts[0] || raw;
+    var orig = parts.length > 1 ? parts.slice(1).join(' / ') : '';
+    return { zh: zh, orig: orig, year: year };
+}
+
+function movieCoverStyle(type, id) {
+    var palette = MOVIE_COVER_COLORS[type] || MOVIE_COVER_COLORS.movie;
+    var seed = 0;
+    for (var i = 0; i < (id || '').length; i++) seed = (seed * 31 + id.charCodeAt(i)) % 360;
+    return 'linear-gradient(135deg,' + palette[0] + ',' + palette[1] + ')';
+}
+
+function renderCinemaCard(m, viewMode, typeLabels, statusLabels) {
+    var title = splitMediaTitle(m.title);
+    var typeLabel = typeLabels[m.type] || m.type;
+    var statusLabel = statusLabels[m.status] || m.status;
+    var cover = '<div class="media-cover" style="background:' + movieCoverStyle(m.type, m.id) + '">' +
+        '<span class="media-cover-type">' + escapeHtml(typeLabel) + '</span>' +
+        '<span class="media-cover-initial">' + escapeHtml((title.zh || '?').charAt(0)) + '</span>' +
+        (m.rating ? '<span class="media-cover-rating">' + m.rating + '</span>' : '') +
+        '</div>';
+    var stars = m.rating ? '<div class="movie-rating" aria-label="评分">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + '<span>' + m.rating + '/10</span></div>' : '';
+    var metaLines = [
+        m.director ? '<div class="movie-meta-line"><span class="movie-meta-label">导演</span><span class="movie-meta-value">' + escapeHtml(m.director) + '</span></div>' : '',
+        m.cast ? '<div class="movie-meta-line"><span class="movie-meta-label">主演</span><span class="movie-meta-value">' + escapeHtml(m.cast) + '</span></div>' : ''
+    ].join('');
+    var link = safeUrl(m.url) ? '<a class="movie-link-btn" href="' + escapeHtml(safeUrl(m.url)) + '" target="_blank" rel="noopener">详情 ↗</a>' : '';
+    var note = m.note ? '<p class="movie-note" title="' + escapeHtml(m.note) + '">' + escapeHtml(m.note) + '</p>' : '';
+    if (viewMode === 'list') {
+        return '<article class="movie-card movie-card-list">' +
+            cover +
+            '<div class="movie-card-main">' +
+            '<div class="media-title-row"><h3>' + escapeHtml(title.zh) + '</h3>' + (title.year ? '<span class="media-year">' + escapeHtml(title.year) + '</span>' : '') + '</div>' +
+            (title.orig ? '<div class="media-orig">' + escapeHtml(title.orig) + '</div>' : '') +
+            '<div class="movie-meta-row"><span class="movie-status-badge ' + m.status + '">' + escapeHtml(statusLabel) + '</span></div>' +
+            (metaLines ? '<div class="movie-meta-block">' + metaLines + '</div>' : '') +
+            note +
+            '</div>' +
+            '<div class="movie-card-side">' +
+            stars + link +
+            '</div>' +
+            '</article>';
+    }
+    return '<article class="movie-card">' +
+        cover +
+        '<div class="movie-card-body">' +
+        '<div class="media-title-row"><h3>' + escapeHtml(title.zh) + '</h3>' + (title.year ? '<span class="media-year">' + escapeHtml(title.year) + '</span>' : '') + '</div>' +
+        (title.orig ? '<div class="media-orig">' + escapeHtml(title.orig) + '</div>' : '') +
+        '<div class="movie-meta-row"><span class="movie-status-badge ' + m.status + '">' + escapeHtml(statusLabel) + '</span>' + stars + '</div>' +
+        (metaLines ? '<div class="movie-meta-block">' + metaLines + '</div>' : '') +
+        note +
+        link +
+        '</div>' +
+        '</article>';
+}
+
 function renderCinema(filter, statusFilter, page) {
     filter = filter || cinemaState.type || 'all';
     statusFilter = statusFilter || cinemaState.status || 'all';
@@ -993,35 +1065,42 @@ function renderCinema(filter, statusFilter, page) {
     }
     const typeLabels = { movie: '电影', tv: '剧集', anime: '动画', docu: '纪录片' };
     const statusLabels = { watched: '已看', watching: '在看', wishlist: '想看' };
-    grid.innerHTML = pageItems.map(function(m) {
-        var metaLines = [
-            m.director ? '<div class="movie-meta-line"><span class="movie-meta-label">导演</span><span class="movie-meta-value">' + escapeHtml(m.director) + '</span></div>' : '',
-            m.cast ? '<div class="movie-meta-line"><span class="movie-meta-label">主演</span><span class="movie-meta-value">' + escapeHtml(m.cast) + '</span></div>' : ''
-        ].join('');
-        var link = safeUrl(m.url) ? '<a class="movie-link-btn" href="' + escapeHtml(safeUrl(m.url)) + '" target="_blank" rel="noopener">查看链接</a>' : '';
-        if (viewMode === 'list') {
-            return '<article class="movie-card movie-card-list">' +
-                '<div class="movie-card-main">' +
-                '<div class="movie-card-header"><div><h3>' + escapeHtml(m.title) + '</h3></div><div class="movie-meta-row"><span class="movie-type-badge">' + (typeLabels[m.type] || m.type) + '</span><span class="movie-status-badge ' + m.status + '">' + (statusLabels[m.status] || m.status) + '</span></div></div>' +
-                (metaLines ? '<div class="movie-meta-block">' + metaLines + '</div>' : '') +
-                (m.note ? '<div class="movie-note">' + escapeHtml(m.note) + '</div>' : '') +
-                '</div>' +
-                '<div class="movie-card-side">' +
-                (m.rating ? '<div class="movie-rating movie-rating-prominent">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + '<span>' + m.rating + '/10</span></div>' : '') +
-                link +
-                '</div>' +
-                '</article>';
-        }
-        return '<article class="movie-card">' +
-            '<div class="movie-card-header"><div><h3>' + escapeHtml(m.title) + '</h3></div></div>' +
-            '<div class="movie-meta-row"><span class="movie-type-badge">' + (typeLabels[m.type] || m.type) + '</span><span class="movie-status-badge ' + m.status + '">' + (statusLabels[m.status] || m.status) + '</span></div>' +
-            (metaLines ? '<div class="movie-meta-block">' + metaLines + '</div>' : '') +
-            (m.rating ? '<div class="movie-rating">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + ' ' + m.rating + '/10</div>' : '') +
-            (m.note ? '<div class="movie-note">' + escapeHtml(m.note) + '</div>' : '') +
-            link +
-            '</article>';
-    }).join('');
+    grid.innerHTML = pageItems.map(function(m) { return renderCinemaCard(m, viewMode, typeLabels, statusLabels); }).join('');
     renderPagination('moviePagination', state.page, totalPages, function(p) { renderCinema(state.type, state.status, p); });
+}
+
+var BOOK_COVER_COLORS = ['#1d3b53', '#3a2b57', '#1f4a40', '#4a3a22', '#4b2f38', '#26384f'];
+
+function splitBookTitle(title) {
+    return splitMediaTitle(title);
+}
+
+function bookCoverColor(id) {
+    var seed = 0;
+    for (var i = 0; i < (id || '').length; i++) seed = (seed * 31 + id.charCodeAt(i)) % BOOK_COVER_COLORS.length;
+    return BOOK_COVER_COLORS[seed];
+}
+
+function renderBookCard(b, statusLabels) {
+    var title = splitBookTitle(b.title);
+    var author = String(b.author || '未知作者').replace(/\s*\([^()]*\)\s*$/, '');
+    var initial = (title.zh || '书').charAt(0);
+    return '<article class="book-card">' +
+        '<div class="book-cover" style="background:linear-gradient(160deg,' + bookCoverColor(b.id) + ',rgba(255,255,255,0.04))">' +
+        '<span class="book-spine"></span>' +
+        '<span class="book-cover-initial">' + escapeHtml(initial) + '</span>' +
+        '</div>' +
+        '<div class="book-card-body">' +
+        '<div class="media-title-row"><h3>' + escapeHtml(title.zh) + '</h3>' + (title.year ? '<span class="media-year">' + escapeHtml(title.year) + '</span>' : '') + '</div>' +
+        (title.orig ? '<div class="media-orig">' + escapeHtml(title.orig) + '</div>' : '') +
+        '<div class="book-author">' + escapeHtml(author) + '</div>' +
+        '<div class="book-card-footer">' +
+        '<span class="book-status ' + b.status + '">' + escapeHtml(statusLabels[b.status] || b.status) + '</span>' +
+        (b.rating ? '<span class="book-stars" aria-label="评分">' + '★'.repeat(b.rating) + '☆'.repeat(5 - b.rating) + '</span>' : '') +
+        '</div>' +
+        (b.note ? '<p class="book-note">' + escapeHtml(b.note) + '</p>' : '') +
+        '</div>' +
+        '</article>';
 }
 
 function renderBookshelf(filter, page) {
@@ -1089,9 +1168,7 @@ function renderBookshelf(filter, page) {
         return;
     }
     const statusLabels = { reading: '在读', finished: '已读', wishlist: '想读' };
-    grid.innerHTML = pageItems.map(b =>
-        '<div class="book-card"><div class="book-card-header"><div><h3>' + escapeHtml(b.title) + '</h3><div class="book-author">' + escapeHtml(b.author || '未知作者') + '</div></div><span class="book-status ' + b.status + '">' + (statusLabels[b.status] || b.status) + '</span></div>' + (b.rating ? '<div class="book-stars">' + '★'.repeat(b.rating) + '☆'.repeat(5 - b.rating) + '</div>' : '') + (b.note ? '<div class="book-note">' + escapeHtml(b.note) + '</div>' : '') + '</div>'
-    ).join('');
+    grid.innerHTML = pageItems.map(function(b) { return renderBookCard(b, statusLabels); }).join('');
     renderPagination('bookPagination', state.page, totalPages, function(p) { renderBookshelf(state.status, p); });
 }
 

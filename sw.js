@@ -1,7 +1,7 @@
-const CACHE_NAME = 'laozig-v18';
+const CACHE_NAME = 'laozig-v19';
 const STATIC_ASSETS = [
-    '/style.css?v=20261224-1',
-    '/app.js?v=20261224-5',
+    '/style.css?v=20261224-2',
+    '/app.js?v=20261224-6',
     '/manifest.json',
     '/robots.txt',
     '/vendor/purify.min.js',
