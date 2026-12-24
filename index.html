@@ -259,11 +259,29 @@
                 <button class="filter-btn" data-movie-filter="anime">动画</button>
                 <button class="filter-btn" data-movie-filter="docu">纪录片</button>
             </div>
-            <div class="movie-view-switch" id="movieViewSwitch">
-                <button class="filter-btn active" data-movie-view="card">卡片</button>
-                <button class="filter-btn" data-movie-view="list">列表</button>
+            <div class="media-toolbar">
+                <div class="media-search">
+                    <input type="search" id="movieSearch" placeholder="搜索片名、导演、主演..." autocomplete="off">
+                    <button class="filter-btn" id="movieSearchClear" type="button">清除</button>
+                </div>
+                <div class="movie-tabs" id="movieStatusTabs">
+                    <button class="filter-btn active" data-movie-status="all">全部状态</button>
+                    <button class="filter-btn" data-movie-status="watched">已看</button>
+                    <button class="filter-btn" data-movie-status="watching">在看</button>
+                    <button class="filter-btn" data-movie-status="wishlist">想看</button>
+                </div>
+                <div class="movie-view-switch" id="movieViewSwitch">
+                    <button class="filter-btn active" data-movie-view="card">卡片</button>
+                    <button class="filter-btn" data-movie-view="list">列表</button>
+                    <select class="filter-select" id="movieSort" aria-label="影视排序">
+                        <option value="created-desc">最近添加</option>
+                        <option value="rating-desc">评分最高</option>
+                        <option value="title-asc">按片名</option>
+                    </select>
+                </div>
             </div>
             <div class="movie-grid" id="movieGrid"></div>
+            <div class="pagination" id="moviePagination"></div>
         </div>
     </section>
 
@@ -280,7 +298,19 @@
                 <button class="filter-btn" data-book-filter="finished">已读</button>
                 <button class="filter-btn" data-book-filter="wishlist">想读</button>
             </div>
+            <div class="media-toolbar">
+                <div class="media-search">
+                    <input type="search" id="bookSearch" placeholder="搜索书名、作者..." autocomplete="off">
+                    <button class="filter-btn" id="bookSearchClear" type="button">清除</button>
+                </div>
+                <select class="filter-select" id="bookSort" aria-label="书籍排序">
+                    <option value="created-desc">最近添加</option>
+                    <option value="rating-desc">评分最高</option>
+                    <option value="title-asc">按书名</option>
+                </select>
+            </div>
             <div class="book-grid" id="bookGrid"></div>
+            <div class="pagination" id="bookPagination"></div>
         </div>
     </section>
 
@@ -676,7 +706,7 @@
 <script src="/vendor/prism-bash.min.js"></script>
 <script src="/vendor/prism-c.min.js"></script>
 <script src="/vendor/prism-json.min.js"></script>
-<script src="/app.js?v=20261224-2"></script>
+<script src="/app.js?v=20261224-3"></script>
 
 
 </body>

@@ -881,30 +881,125 @@ function renderTools() {
     ).join('');
 }
 
-function renderCinema(filter) {
-    filter = filter || 'all';
-    const data = loadData();
-    const grid = document.getElementById('movieGrid');
-    const movies = data.movies || [];
-    const viewMode = getMovieViewMode();
-    document.querySelectorAll('[data-movie-filter]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.movieFilter === filter);
-        btn.onclick = () => renderCinema(btn.dataset.movieFilter);
+var CINEMA_PAGE_SIZE = 18;
+var BOOK_PAGE_SIZE = 12;
+var cinemaState = { type: 'all', status: 'all', query: '', sort: 'created-desc', page: 1 };
+var bookState = { status: 'all', query: '', sort: 'created-desc', page: 1 };
+
+function renderPagination(containerId, currentPage, totalPages, onPage) {
+    var container = document.getElementById(containerId);
+    if (!container) return;
+    if (totalPages <= 1) { container.innerHTML = ''; return; }
+    var startPage = Math.max(1, currentPage - 2);
+    var endPage = Math.min(totalPages, startPage + 4);
+    startPage = Math.max(1, endPage - 4);
+    var html = '';
+    if (startPage > 1) {
+        html += '<button class="page-btn" data-page="1">1</button>';
+        if (startPage > 2) html += '<span class="page-ellipsis">...</span>';
+    }
+    for (var i = startPage; i <= endPage; i++) {
+        html += '<button class="page-btn ' + (i === currentPage ? 'active' : '') + '" data-page="' + i + '">' + i + '</button>';
+    }
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) html += '<span class="page-ellipsis">...</span>';
+        html += '<button class="page-btn" data-page="' + totalPages + '">' + totalPages + '</button>';
+    }
+    container.innerHTML = html;
+    container.querySelectorAll('.page-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var page = parseInt(btn.dataset.page, 10);
+            if (page && page !== currentPage) onPage(page);
+        });
     });
-    document.querySelectorAll('[data-movie-view]').forEach(btn => {
+}
+
+function compareMediaItems(a, b, sortKey) {
+    if (sortKey === 'rating-desc') return (b.rating || 0) - (a.rating || 0) || (b.created || 0) - (a.created || 0);
+    if (sortKey === 'title-asc') return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN');
+    return (b.created || 0) - (a.created || 0);
+}
+
+function renderCinema(filter, statusFilter, page) {
+    filter = filter || cinemaState.type || 'all';
+    statusFilter = statusFilter || cinemaState.status || 'all';
+    var state = cinemaState;
+    state.type = filter;
+    if (statusFilter) state.status = statusFilter;
+    if (page) state.page = page;
+    var data = loadData();
+    var grid = document.getElementById('movieGrid');
+    var movies = data.movies || [];
+    var viewMode = getMovieViewMode();
+    var searchInput = document.getElementById('movieSearch');
+    var sortSelect = document.getElementById('movieSort');
+    if (sortSelect) state.sort = sortSelect.value || state.sort;
+
+    document.querySelectorAll('[data-movie-filter]').forEach(function(btn) {
+        btn.classList.toggle('active', btn.dataset.movieFilter === state.type);
+        btn.onclick = function() { state.page = 1; renderCinema(btn.dataset.movieFilter, state.status); };
+    });
+    document.querySelectorAll('[data-movie-status]').forEach(function(btn) {
+        btn.classList.toggle('active', btn.dataset.movieStatus === state.status);
+        btn.onclick = function() { state.page = 1; renderCinema(state.type, btn.dataset.movieStatus); };
+    });
+    document.querySelectorAll('[data-movie-view]').forEach(function(btn) {
         btn.classList.toggle('active', btn.dataset.movieView === viewMode);
-        btn.onclick = function() {
-            setMovieViewMode(btn.dataset.movieView);
-            renderCinema(filter);
-        };
+        btn.onclick = function() { setMovieViewMode(btn.dataset.movieView); renderCinema(state.type, state.status); };
     });
-    const filtered = filter === 'all' ? movies : movies.filter(m => m.type === filter);
-    document.getElementById('movieCount').textContent = '共 ' + filtered.length + ' 部';
+    if (searchInput && !searchInput.dataset.bound) {
+        searchInput.dataset.bound = '1';
+        searchInput.addEventListener('input', function() {
+            state.query = searchInput.value.trim().toLowerCase();
+            state.page = 1;
+            renderCinema(state.type, state.status);
+        });
+    }
+    var searchClear = document.getElementById('movieSearchClear');
+    if (searchClear && !searchClear.dataset.bound) {
+        searchClear.dataset.bound = '1';
+        searchClear.addEventListener('click', function() {
+            state.query = '';
+            state.page = 1;
+            if (searchInput) searchInput.value = '';
+            renderCinema(state.type, state.status);
+        });
+    }
+    if (sortSelect && !sortSelect.dataset.bound) {
+        sortSelect.dataset.bound = '1';
+        sortSelect.value = state.sort;
+        sortSelect.addEventListener('change', function() {
+            state.sort = sortSelect.value;
+            state.page = 1;
+            renderCinema(state.type, state.status);
+        });
+    }
+
+    var filtered = movies.filter(function(m) {
+        if (state.type !== 'all' && m.type !== state.type) return false;
+        if (state.status !== 'all' && m.status !== state.status) return false;
+        if (state.query) {
+            var hay = ((m.title || '') + ' ' + (m.director || '') + ' ' + (m.cast || '') + ' ' + (m.note || '')).toLowerCase();
+            if (hay.indexOf(state.query) === -1) return false;
+        }
+        return true;
+    });
+    filtered.sort(function(a, b) { return compareMediaItems(a, b, state.sort); });
+    var totalPages = Math.max(1, Math.ceil(filtered.length / CINEMA_PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+    var start = (state.page - 1) * CINEMA_PAGE_SIZE;
+    var pageItems = filtered.slice(start, start + CINEMA_PAGE_SIZE);
+    document.getElementById('movieCount').textContent = '共 ' + filtered.length + ' 部' + (totalPages > 1 ? ' · 第 ' + state.page + '/' + totalPages + ' 页' : '');
     grid.className = viewMode === 'list' ? 'movie-list' : 'movie-grid';
-    if (filtered.length === 0) { grid.innerHTML = '<div class="card"><p style="text-align:center;color:var(--text-secondary);">暂无影视记录</p></div>'; return; }
+    if (filtered.length === 0) {
+        grid.innerHTML = '<div class="card"><p style="text-align:center;color:var(--text-secondary);">' + (state.query || state.type !== 'all' || state.status !== 'all' ? '没有符合条件的影视记录' : '暂无影视记录') + '</p></div>';
+        renderPagination('moviePagination', 1, 1, function() {});
+        return;
+    }
     const typeLabels = { movie: '电影', tv: '剧集', anime: '动画', docu: '纪录片' };
     const statusLabels = { watched: '已看', watching: '在看', wishlist: '想看' };
-    grid.innerHTML = filtered.map(function(m) {
+    grid.innerHTML = pageItems.map(function(m) {
         var metaLines = [
             m.director ? '<div class="movie-meta-line"><span class="movie-meta-label">导演</span><span class="movie-meta-value">' + escapeHtml(m.director) + '</span></div>' : '',
             m.cast ? '<div class="movie-meta-line"><span class="movie-meta-label">主演</span><span class="movie-meta-value">' + escapeHtml(m.cast) + '</span></div>' : ''
@@ -932,25 +1027,80 @@ function renderCinema(filter) {
             link +
             '</article>';
     }).join('');
+    renderPagination('moviePagination', state.page, totalPages, function(p) { renderCinema(state.type, state.status, p); });
 }
 
-function renderBookshelf(filter) {
-    filter = filter || 'all';
+function renderBookshelf(filter, page) {
+    filter = filter || bookState.status || 'all';
+    var state = bookState;
+    state.status = filter;
+    if (page) state.page = page;
     const data = loadData();
     const grid = document.getElementById('bookGrid');
     const books = data.books || [];
-    document.querySelectorAll('[data-book-filter]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.bookFilter === filter);
-        btn.onclick = () => renderBookshelf(btn.dataset.bookFilter);
+    var searchInput = document.getElementById('bookSearch');
+    var sortSelect = document.getElementById('bookSort');
+    if (sortSelect) state.sort = sortSelect.value || state.sort;
+
+    document.querySelectorAll('[data-book-filter]').forEach(function(btn) {
+        btn.classList.toggle('active', btn.dataset.bookFilter === state.status);
+        btn.onclick = function() { state.page = 1; renderBookshelf(btn.dataset.bookFilter); };
     });
-    const filtered = filter === 'all' ? books : books.filter(b => b.status === filter);
-    document.getElementById('bookCount').textContent = '共 ' + filtered.length + ' 本';
-    if (filtered.length === 0) { grid.innerHTML = '<div class="card"><p style="text-align:center;color:var(--text-secondary);">暂无书籍</p></div>'; return; }
+    if (searchInput && !searchInput.dataset.bound) {
+        searchInput.dataset.bound = '1';
+        searchInput.addEventListener('input', function() {
+            state.query = searchInput.value.trim().toLowerCase();
+            state.page = 1;
+            renderBookshelf(state.status);
+        });
+    }
+    var searchClear = document.getElementById('bookSearchClear');
+    if (searchClear && !searchClear.dataset.bound) {
+        searchClear.dataset.bound = '1';
+        searchClear.addEventListener('click', function() {
+            state.query = '';
+            state.page = 1;
+            if (searchInput) searchInput.value = '';
+            renderBookshelf(state.status);
+        });
+    }
+    if (sortSelect && !sortSelect.dataset.bound) {
+        sortSelect.dataset.bound = '1';
+        sortSelect.value = state.sort;
+        sortSelect.addEventListener('change', function() {
+            state.sort = sortSelect.value;
+            state.page = 1;
+            renderBookshelf(state.status);
+        });
+    }
+
+    var filtered = books.filter(function(b) {
+        if (state.status !== 'all' && b.status !== state.status) return false;
+        if (state.query) {
+            var hay = ((b.title || '') + ' ' + (b.author || '') + ' ' + (b.note || '')).toLowerCase();
+            if (hay.indexOf(state.query) === -1) return false;
+        }
+        return true;
+    });
+    filtered.sort(function(a, b) { return compareMediaItems(a, b, state.sort); });
+    var totalPages = Math.max(1, Math.ceil(filtered.length / BOOK_PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+    var start = (state.page - 1) * BOOK_PAGE_SIZE;
+    var pageItems = filtered.slice(start, start + BOOK_PAGE_SIZE);
+    document.getElementById('bookCount').textContent = '共 ' + filtered.length + ' 本' + (totalPages > 1 ? ' · 第 ' + state.page + '/' + totalPages + ' 页' : '');
+    if (filtered.length === 0) {
+        grid.innerHTML = '<div class="card"><p style="text-align:center;color:var(--text-secondary);">' + (state.query || state.status !== 'all' ? '没有符合条件的书籍' : '暂无书籍') + '</p></div>';
+        renderPagination('bookPagination', 1, 1, function() {});
+        return;
+    }
     const statusLabels = { reading: '在读', finished: '已读', wishlist: '想读' };
-    grid.innerHTML = filtered.map(b =>
+    grid.innerHTML = pageItems.map(b =>
         '<div class="book-card"><div class="book-card-header"><div><h3>' + escapeHtml(b.title) + '</h3><div class="book-author">' + escapeHtml(b.author || '未知作者') + '</div></div><span class="book-status ' + b.status + '">' + (statusLabels[b.status] || b.status) + '</span></div>' + (b.rating ? '<div class="book-stars">' + '★'.repeat(b.rating) + '☆'.repeat(5 - b.rating) + '</div>' : '') + (b.note ? '<div class="book-note">' + escapeHtml(b.note) + '</div>' : '') + '</div>'
     ).join('');
+    renderPagination('bookPagination', state.page, totalPages, function(p) { renderBookshelf(state.status, p); });
 }
+
 
 function renderMoodItems(containerId, moods) {
     const container = document.getElementById(containerId);

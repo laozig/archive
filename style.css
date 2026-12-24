@@ -1758,7 +1758,67 @@ body {
   transition: all 0.2s;
 }
 .page-btn:hover { border-color: var(--cyan-dark); color: var(--cyan); }
+.page-btn:hover { border-color: var(--cyan-dark); color: var(--cyan); }
 .page-btn.active { border-color: var(--cyan); color: var(--cyan); background: rgba(0,240,255,0.08); }
+.page-ellipsis { color: var(--text-secondary); align-self: center; font-size: 0.78rem; padding: 0 0.15rem; }
+
+/* ===== 影视/书架工具条 ===== */
+.media-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.2rem;
+}
+.media-toolbar .movie-tabs,
+.media-toolbar .movie-view-switch {
+  margin-bottom: 0;
+}
+.media-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+.media-search input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: 0.42rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.media-search input:hover,
+.media-search input:focus {
+  border-color: var(--cyan-dark);
+  box-shadow: 0 0 0 1px rgba(0,240,255,0.12);
+}
+.media-search input::placeholder { color: var(--text-secondary); opacity: 0.75; }
+.filter-select {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: 4px;
+  padding: 0.42rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.filter-select:hover,
+.filter-select:focus { border-color: var(--cyan-dark); color: var(--cyan); }
+@media (max-width: 640px) {
+  .media-toolbar { gap: 0.5rem; }
+  .media-search { flex-basis: 100%; }
+}
+
 
 /* ===== 骨架屏 ===== */
 .skeleton {
