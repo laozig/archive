@@ -1065,17 +1065,6 @@ function bindMediaCoverImages(root, immediate) {
             loadImage(img);
         }
     });
-    if (!root.dataset.noteBound) {
-        root.dataset.noteBound = '1';
-        root.addEventListener('click', function(e) {
-            var btn = e.target.closest ? e.target.closest('[data-note-toggle]') : null;
-            if (!btn) return;
-            var wrap = btn.closest('.movie-note-wrap');
-            if (!wrap) return;
-            var expanded = wrap.classList.toggle('expanded');
-            btn.textContent = expanded ? '收起' : '展开全文';
-        });
-    }
 }
 
 function renderCinemaCard(m, viewMode, typeLabels, statusLabels) {
@@ -1096,8 +1085,7 @@ function renderCinemaCard(m, viewMode, typeLabels, statusLabels) {
     else if (/themoviedb\.org/i.test(m.url || '')) linkLabel = 'TMDB ↗';
     else if (/douban\.com/i.test(m.url || '')) linkLabel = '豆瓣 ↗';
     var link = safeUrl(m.url) ? '<a class="movie-link-btn" href="' + escapeHtml(safeUrl(m.url)) + '" target="_blank" rel="noopener">' + linkLabel + '</a>' : '';
-    var note = m.note ? '<div class="movie-note-wrap"><p class="movie-note">' + escapeHtml(m.note) + '</p>' +
-        (m.note.length > 110 ? '<button type="button" class="note-toggle" data-note-toggle>展开全文</button>' : '') + '</div>' : '';
+    var note = m.note ? '<div class="movie-note-wrap"><p class="movie-note">' + escapeHtml(m.note) + '</p></div>' : '';
     if (viewMode === 'list') {
         return '<article class="movie-card movie-card-list">' +
             cover +

@@ -3529,8 +3529,8 @@ code, pre, kbd, .terminal, .nav-clock {
 }
 .movie-card-list .movie-card-main { padding: 0.9rem 1rem; }
 .movie-card-list .movie-card-side {
-  width: 150px;
-  padding: 0.9rem 1rem;
+  width: 132px;
+  padding: 0.9rem 0.8rem;
   align-items: flex-end;
   justify-content: flex-start;
   border-left: 1px solid var(--border);
@@ -3620,7 +3620,7 @@ code, pre, kbd, .terminal, .nav-clock {
   object-position: center 20%;
 }
 
-/* Notes: collapsed to 4 lines with an expand toggle */
+/* Notes: keep the full synopsis visible in both card views */
 .movie-note-wrap {
   display: flex;
   flex-direction: column;
@@ -3637,41 +3637,20 @@ code, pre, kbd, .terminal, .nav-clock {
   font-size: 0.76rem;
   color: var(--text-secondary);
   line-height: 1.62;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.movie-note-wrap.expanded .movie-note {
-  display: block;
-  -webkit-line-clamp: unset;
-  overflow: visible;
-}
 .movie-card-list .movie-note-wrap {
-  border-top: 0;
-  padding-top: 0;
-  margin-top: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 0.45rem;
+  margin-top: 0.1rem;
 }
 .movie-card-list .movie-note-wrap .movie-note {
-  -webkit-line-clamp: 3;
-}
-.movie-card-list .movie-note-wrap.expanded .movie-note {
   display: block;
-  -webkit-line-clamp: unset;
+  overflow: visible;
 }
-.note-toggle {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--cyan);
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
-  cursor: pointer;
-  opacity: 0.9;
-}
-.note-toggle:hover { text-decoration: underline; }
 
 /* Book notes: keep full (short enough), just tighten visuals */
 .book-card .book-note {
