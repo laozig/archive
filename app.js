@@ -1005,7 +1005,11 @@ function renderCinemaCard(m, viewMode, typeLabels, statusLabels) {
         m.director ? '<div class="movie-meta-line"><span class="movie-meta-label">导演</span><span class="movie-meta-value">' + escapeHtml(m.director) + '</span></div>' : '',
         m.cast ? '<div class="movie-meta-line"><span class="movie-meta-label">主演</span><span class="movie-meta-value">' + escapeHtml(m.cast) + '</span></div>' : ''
     ].join('');
-    var link = safeUrl(m.url) ? '<a class="movie-link-btn" href="' + escapeHtml(safeUrl(m.url)) + '" target="_blank" rel="noopener">豆瓣 / 条目 ↗</a>' : '';
+    var linkLabel = '查看条目 ↗';
+    if (/imdb\.com/i.test(m.url || '')) linkLabel = 'IMDb ↗';
+    else if (/themoviedb\.org/i.test(m.url || '')) linkLabel = 'TMDB ↗';
+    else if (/douban\.com/i.test(m.url || '')) linkLabel = '豆瓣 ↗';
+    var link = safeUrl(m.url) ? '<a class="movie-link-btn" href="' + escapeHtml(safeUrl(m.url)) + '" target="_blank" rel="noopener">' + linkLabel + '</a>' : '';
     var note = m.note ? '<div class="movie-note-wrap"><p class="movie-note">' + escapeHtml(m.note) + '</p>' +
         (m.note.length > 110 ? '<button type="button" class="note-toggle" data-note-toggle>展开全文</button>' : '') + '</div>' : '';
     if (viewMode === 'list') {
