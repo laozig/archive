@@ -558,6 +558,28 @@ app.get('/', (req, res) => {
     sendAppShell(req, res, false);
 });
 
+const SPA_PAGES = {
+    '/cinema': { title: '影视柜 | LAOZIG', description: 'LAOZIG 的影视记录与短评' },
+    '/bookshelf': { title: '书架 | LAOZIG', description: 'LAOZIG 的书架与读书笔记' },
+    '/blog': { title: '博客 | LAOZIG', description: 'LAOZIG 的博客文章' },
+    '/projects': { title: '项目 | LAOZIG', description: 'LAOZIG 的项目列表' },
+    '/tools': { title: '工具箱 | LAOZIG', description: 'LAOZIG 的常用工具箱' },
+    '/github': { title: 'GitHub | LAOZIG', description: 'LAOZIG 的 GitHub 资料' },
+    '/mood': { title: '碎碎念 | LAOZIG', description: 'LAOZIG 的碎碎念动态' }
+};
+
+Object.entries(SPA_PAGES).forEach(([routePath, meta]) => {
+    app.get(routePath, (req, res) => {
+        let html = readIndexHtml();
+        html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeXml(meta.title)}</title>`);
+        html = replaceMetaContent(html, 'name', 'description', meta.description);
+        html = replaceMetaContent(html, 'property', 'og:title', meta.title);
+        html = replaceMetaContent(html, 'property', 'og:description', meta.description);
+        html = html.replace(/<section class="page(?: active)?" id="page-admin"[\s\S]*?<\/section>/, '');
+        res.type('html').send(html);
+    });
+});
+
 app.get('/index.html', (req, res) => {
     res.redirect(302, '/');
 });

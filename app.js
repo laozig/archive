@@ -612,6 +612,41 @@ class ParticleNetwork {
     }
 }
 
+// ===== 页面路径映射 =====
+var PAGE_PATHS = {
+    home: '/',
+    blog: '/blog',
+    projects: '/projects',
+    tools: '/tools',
+    github: '/github',
+    bookshelf: '/bookshelf',
+    cinema: '/cinema',
+    mood: '/mood'
+};
+var PATH_PAGES = {
+    '/': 'home',
+    '/blog': 'blog',
+    '/projects': 'projects',
+    '/tools': 'tools',
+    '/github': 'github',
+    '/bookshelf': 'bookshelf',
+    '/cinema': 'cinema',
+    '/mood': 'mood'
+};
+
+function getPageFromLocation() {
+    var path = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (PATH_PAGES[path]) return PATH_PAGES[path];
+    if (path.indexOf('/blog/') === 0) return 'blog-detail';
+    return '';
+}
+
+function getPageUrl(page, query) {
+    var base = PAGE_PATHS[page] || '/';
+    if (query) return base + '?' + query;
+    return base;
+}
+
 // ===== 路由 =====
 class Router {
     constructor() {
@@ -894,7 +929,7 @@ function renderPagination(containerId, currentPage, totalPages, onPage) {
     var startPage = Math.max(1, currentPage - 2);
     var endPage = Math.min(totalPages, startPage + 4);
     startPage = Math.max(1, endPage - 4);
-    var html = '';
+    var html = '<button class="page-btn page-nav" data-page="' + (currentPage - 1) + '"' + (currentPage <= 1 ? ' disabled' : '') + ' aria-label="上一页">← 上一页</button>';
     if (startPage > 1) {
         html += '<button class="page-btn" data-page="1">1</button>';
         if (startPage > 2) html += '<span class="page-ellipsis">...</span>';
@@ -906,9 +941,11 @@ function renderPagination(containerId, currentPage, totalPages, onPage) {
         if (endPage < totalPages - 1) html += '<span class="page-ellipsis">...</span>';
         html += '<button class="page-btn" data-page="' + totalPages + '">' + totalPages + '</button>';
     }
+    html += '<button class="page-btn page-nav" data-page="' + (currentPage + 1) + '"' + (currentPage >= totalPages ? ' disabled' : '') + ' aria-label="下一页">下一页 →</button>';
     container.innerHTML = html;
     container.querySelectorAll('.page-btn').forEach(function(btn) {
         btn.addEventListener('click', function() {
+            if (btn.disabled) return;
             var page = parseInt(btn.dataset.page, 10);
             if (page && page !== currentPage) onPage(page);
         });
@@ -1170,6 +1207,7 @@ function renderCinema(filter, statusFilter, page) {
             renderCinema('all', 'all');
         });
         renderPagination('moviePagination', 1, 1, function() {});
+        syncCinemaUrl();
         return;
     }
     const typeLabels = { movie: '电影', tv: '剧集', anime: '动画', docu: '纪录片' };
@@ -1177,6 +1215,7 @@ function renderCinema(filter, statusFilter, page) {
     grid.innerHTML = pageItems.map(function(m) { return renderCinemaCard(m, viewMode, typeLabels, statusLabels); }).join('');
     bindMediaCoverImages(grid, pageItems.length <= 8);
     renderPagination('moviePagination', state.page, totalPages, function(p) { renderCinema(state.type, state.status, p); });
+    syncCinemaUrl();
 }
 
 
@@ -1269,12 +1308,14 @@ function renderBookshelf(filter, page) {
             renderBookshelf('all');
         });
         renderPagination('bookPagination', 1, 1, function() {});
+        syncBookUrl();
         return;
     }
     const statusLabels = { reading: '在读', finished: '已读', wishlist: '想读' };
     grid.innerHTML = pageItems.map(function(b) { return renderBookCard(b, statusLabels); }).join('');
     bindMediaCoverImages(grid, pageItems.length <= 8);
     renderPagination('bookPagination', state.page, totalPages, function(p) { renderBookshelf(state.status, p); });
+    syncBookUrl();
 }
 
 
@@ -2310,11 +2351,20 @@ document.addEventListener('DOMContentLoaded', function() {
         applyTheme(data.theme || 'default');
         applyLang();
         if (typeof refreshRandomBlogBtn === 'function') refreshRandomBlogBtn();
+        window.__suppressHistoryPush = true;
         if (isAdminEntry() && hasAdminPage()) {
             router.navigate('admin');
         } else if (!openBlogFromLocation()) {
-            renderHome();
+            var initialPage = getPageFromLocation() || 'home';
+            if (initialPage === 'cinema' || initialPage === 'bookshelf') applyQueryToMediaState(initialPage, window.location.search);
+            if (initialPage === 'home') {
+                renderHome();
+                router.currentPage = 'home';
+            } else {
+                router.navigate(initialPage);
+            }
         }
+        window.__suppressHistoryPush = false;
         initTypingEffect();
     });
 
@@ -3537,8 +3587,92 @@ showBlogDetail = function(id) {
 
 Router.prototype.navigate = function(page) {
     if (page !== 'blog-detail') clearBlogLocation();
-    return _originalRouterNavigate.call(this, page);
+    var result = _originalRouterNavigate.call(this, page);
+    if (!window.__suppressHistoryPush && PAGE_PATHS[page]) {
+        var targetUrl = getPageUrl(page, page === 'cinema' ? buildCinemaQuery() : page === 'bookshelf' ? buildBookQuery() : '');
+        if (window.location.pathname + window.location.search !== targetUrl) {
+            history.pushState({ page: page }, '', targetUrl);
+        }
+    }
+    return result;
 };
+
+function buildCinemaQuery() {
+    var params = [];
+    if (cinemaState.page > 1) params.push('page=' + cinemaState.page);
+    if (cinemaState.type && cinemaState.type !== 'all') params.push('type=' + encodeURIComponent(cinemaState.type));
+    if (cinemaState.status && cinemaState.status !== 'all') params.push('status=' + encodeURIComponent(cinemaState.status));
+    if (cinemaState.query) params.push('q=' + encodeURIComponent(cinemaState.query));
+    if (cinemaState.sort && cinemaState.sort !== 'created-desc') params.push('sort=' + encodeURIComponent(cinemaState.sort));
+    return params.join('&');
+}
+
+function buildBookQuery() {
+    var params = [];
+    if (bookState.page > 1) params.push('page=' + bookState.page);
+    if (bookState.status && bookState.status !== 'all') params.push('status=' + encodeURIComponent(bookState.status));
+    if (bookState.query) params.push('q=' + encodeURIComponent(bookState.query));
+    if (bookState.sort && bookState.sort !== 'created-desc') params.push('sort=' + encodeURIComponent(bookState.sort));
+    return params.join('&');
+}
+
+function syncCinemaUrl() {
+    if (window.__suppressHistoryPush) return;
+    if (getPageFromLocation() !== 'cinema') return;
+    var query = buildCinemaQuery();
+    var target = getPageUrl('cinema', query);
+    if (window.location.pathname + window.location.search !== target) {
+        history.replaceState({ page: 'cinema' }, '', target);
+    }
+}
+
+function syncBookUrl() {
+    if (window.__suppressHistoryPush) return;
+    if (getPageFromLocation() !== 'bookshelf') return;
+    var query = buildBookQuery();
+    var target = getPageUrl('bookshelf', query);
+    if (window.location.pathname + window.location.search !== target) {
+        history.replaceState({ page: 'bookshelf' }, '', target);
+    }
+}
+
+function applyQueryToMediaState(page, search) {
+    var params = new URLSearchParams(search || '');
+    var pageNum = parseInt(params.get('page'), 10);
+    if (page === 'cinema') {
+        cinemaState.page = pageNum > 0 ? pageNum : 1;
+        cinemaState.type = params.get('type') || 'all';
+        cinemaState.status = params.get('status') || 'all';
+        cinemaState.query = (params.get('q') || '').toLowerCase();
+        cinemaState.sort = params.get('sort') || 'created-desc';
+        var si = document.getElementById('movieSearch');
+        if (si && cinemaState.query) si.value = cinemaState.query;
+        var st = document.getElementById('movieSort');
+        if (st) st.value = cinemaState.sort;
+    } else if (page === 'bookshelf') {
+        bookState.page = pageNum > 0 ? pageNum : 1;
+        bookState.status = params.get('status') || 'all';
+        bookState.query = (params.get('q') || '').toLowerCase();
+        bookState.sort = params.get('sort') || 'created-desc';
+        var bi = document.getElementById('bookSearch');
+        if (bi && bookState.query) bi.value = bookState.query;
+        var bs = document.getElementById('bookSort');
+        if (bs) bs.value = bookState.sort;
+    }
+}
+
+window.addEventListener('popstate', function() {
+    var page = getPageFromLocation();
+    if (!page) return;
+    if (page === 'blog-detail') {
+        if (!openBlogFromLocation()) router.navigate('blog');
+        return;
+    }
+    if (page === 'cinema' || page === 'bookshelf') applyQueryToMediaState(page, window.location.search);
+    window.__suppressHistoryPush = true;
+    router.navigate(page);
+    window.__suppressHistoryPush = false;
+});
 
 function openBlogFromLocation() {
     var id = '';
