@@ -976,37 +976,56 @@ function renderMediaCover(coverUrl, fallbackBg, badge, icon) {
         '</div>';
 }
 
-function bindMediaCoverImages(root) {
+function bindMediaCoverImages(root, immediate) {
     if (!root || !root.querySelectorAll) return;
+    function loadImage(img) {
+        if (img.dataset.loaded || img.dataset.loading) return;
+        var src = img.getAttribute('data-src') || img.getAttribute('src');
+        if (!src) return;
+        img.dataset.loading = '1';
+        img.removeAttribute('data-src');
+        img.setAttribute('src', src);
+        if (img.complete) {
+            if (img.naturalWidth > 150) img.classList.add('loaded'); else markFailed(img);
+        }
+    }
+    function markFailed(img) {
+        if (!img.dataset.retry) {
+            var src = img.getAttribute('src') || '';
+            img.dataset.retry = '1';
+            img.classList.remove('loaded');
+            img.classList.remove('failed');
+            img.setAttribute('src', src + (src.indexOf('?') >= 0 ? '&' : '?') + 'r=1');
+            return;
+        }
+        img.classList.add('failed');
+        img.classList.remove('loaded');
+        var coverEl = img.closest('.media-cover');
+        if (coverEl) coverEl.classList.add('cover-failed');
+    }
     root.querySelectorAll('.media-cover-img').forEach(function(img) {
-        function markLoaded() { img.classList.add('loaded'); }
-        function markFailed() { img.classList.add('failed'); }
-        img.addEventListener('load', markLoaded);
-        img.addEventListener('error', markFailed);
-        if (img.getAttribute('src')) {
-            if (img.complete) {
-                if (img.naturalWidth > 0) markLoaded(); else markFailed();
+        img.addEventListener('load', function() {
+            if (img.naturalWidth > 150) {
+                img.classList.add('loaded');
+                img.classList.remove('failed');
+                var coverEl = img.closest('.media-cover');
+                if (coverEl) coverEl.classList.add('has-cover');
             }
+        });
+        img.addEventListener('error', function() { markFailed(img); });
+        if (immediate) {
+            loadImage(img);
         } else if ('IntersectionObserver' in window) {
             var observer = new IntersectionObserver(function(entries) {
                 entries.forEach(function(entry) {
                     if (!entry.isIntersecting) return;
-                    var node = entry.target;
-                    var src = node.getAttribute('data-src');
-                    if (src) {
-                        node.setAttribute('src', src);
-                        node.removeAttribute('data-src');
-                    }
-                    observer.unobserve(node);
+                    observer.unobserve(entry.target);
+                    loadImage(entry.target);
                 });
             }, { rootMargin: '300px 0px' });
             observer.observe(img);
         } else {
-            var fallbackSrc = img.getAttribute('data-src');
-            if (fallbackSrc) {
-                img.setAttribute('src', fallbackSrc);
-                img.removeAttribute('data-src');
-            }
+            loadImage(img);
         }
     });
     if (!root.dataset.noteBound) {
@@ -1156,7 +1175,7 @@ function renderCinema(filter, statusFilter, page) {
     const typeLabels = { movie: '电影', tv: '剧集', anime: '动画', docu: '纪录片' };
     const statusLabels = { watched: '已看', watching: '在看', wishlist: '想看' };
     grid.innerHTML = pageItems.map(function(m) { return renderCinemaCard(m, viewMode, typeLabels, statusLabels); }).join('');
-    bindMediaCoverImages(grid);
+    bindMediaCoverImages(grid, pageItems.length <= 8);
     renderPagination('moviePagination', state.page, totalPages, function(p) { renderCinema(state.type, state.status, p); });
 }
 
@@ -1254,7 +1273,7 @@ function renderBookshelf(filter, page) {
     }
     const statusLabels = { reading: '在读', finished: '已读', wishlist: '想读' };
     grid.innerHTML = pageItems.map(function(b) { return renderBookCard(b, statusLabels); }).join('');
-    bindMediaCoverImages(grid);
+    bindMediaCoverImages(grid, pageItems.length <= 8);
     renderPagination('bookPagination', state.page, totalPages, function(p) { renderBookshelf(state.status, p); });
 }
 

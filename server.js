@@ -469,32 +469,39 @@ async function fetchCoverToCache(url) {
 
     const task = (async () => {
         fs.mkdirSync(COVER_CACHE_DIR, { recursive: true });
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 10000);
-        try {
-            const response = await fetch(url, {
-                signal: controller.signal,
-                redirect: 'follow',
-                headers: { 'User-Agent': 'Mozilla/5.0 (laozig archive cover cache)' }
-            });
-            if (!response.ok) throw new Error(`cover_http_${response.status}`);
-            const contentType = (response.headers.get('content-type') || '').toLowerCase();
-            if (contentType && !contentType.startsWith('image/')) throw new Error('cover_not_image');
-            const buffer = Buffer.from(await response.arrayBuffer());
-            if (!buffer.length || buffer.length > COVER_MAX_BYTES) throw new Error('cover_size_invalid');
-            const ext = contentType.includes('png') ? '.png' : contentType.includes('webp') ? '.webp' : contentType.includes('gif') ? '.gif' : '.jpg';
-            const target = path.join(COVER_CACHE_DIR, key + ext);
-            const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`;
-            fs.writeFileSync(tempPath, buffer);
-            fs.renameSync(tempPath, target);
-            return target;
-        } finally {
-            clearTimeout(timer);
-            coverInFlight.delete(key);
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 15000);
+            try {
+                const response = await fetch(url, {
+                    signal: controller.signal,
+                    redirect: 'follow',
+                    headers: { 'User-Agent': 'Mozilla/5.0 (laozig archive cover cache)' }
+                });
+                if (!response.ok) throw new Error(`cover_http_${response.status}`);
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                if (contentType && !contentType.startsWith('image/')) throw new Error('cover_not_image');
+                const buffer = Buffer.from(await response.arrayBuffer());
+                if (!buffer.length || buffer.length > COVER_MAX_BYTES) throw new Error('cover_size_invalid');
+                const ext = contentType.includes('png') ? '.png' : contentType.includes('webp') ? '.webp' : contentType.includes('gif') ? '.gif' : '.jpg';
+                const target = path.join(COVER_CACHE_DIR, key + ext);
+                const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`;
+                fs.writeFileSync(tempPath, buffer);
+                fs.renameSync(tempPath, target);
+                return target;
+            } catch (error) {
+                lastError = error;
+            } finally {
+                clearTimeout(timer);
+            }
         }
+        coverInFlight.delete(key);
+        throw lastError || new Error('cover_fetch_failed');
     })();
 
     coverInFlight.set(key, task);
+    task.catch(() => coverInFlight.delete(key));
     return task;
 }
 
