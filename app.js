@@ -559,7 +559,7 @@ class ParticleNetwork {
         this.resize();
         window.addEventListener('resize', () => this.resize());
         document.addEventListener('mousemove', e => { this.mouse.x = e.clientX; this.mouse.y = e.clientY; });
-        for (let i = 0; i < 55; i++) {
+        for (let i = 0; i < 24; i++) {
             this.particles.push({
                 x: Math.random() * this.canvas.width,
                 y: Math.random() * this.canvas.height,
