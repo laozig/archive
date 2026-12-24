@@ -41,8 +41,6 @@ const i18n = {
         books: '书籍', movies_label: '影视',
         search_placeholder: '搜索博客、项目、工具...', search_empty: '输入关键词开始搜索',
         search_none: '未找到匹配结果',
-        danmaku_placeholder: '发一条弹幕...',
-        danmaku_sent: '弹幕已发射 🚀',
         saved: '已保存', deleted: '已删除',
         blog_published: '博客已发布', draft_saved: '草稿已保存',
         project_added: '项目已添加', tool_added: '工具已添加',
@@ -67,8 +65,6 @@ const i18n = {
         books: 'Books', movies_label: 'Movies',
         search_placeholder: 'Search blogs, projects, tools...', search_empty: 'Type to search...',
         search_none: 'No results found',
-        danmaku_placeholder: 'Send a danmaku...',
-        danmaku_sent: 'Danmaku fired 🚀',
         saved: 'Saved', deleted: 'Deleted',
         blog_published: 'Blog published', draft_saved: 'Draft saved',
         project_added: 'Project added', tool_added: 'Tool added',
@@ -123,8 +119,6 @@ function applyLang() {
     if (statusText) statusText.textContent = t('online');
     const searchInput = document.getElementById('searchInput');
     if (searchInput) searchInput.placeholder = t('search_placeholder');
-    const danmakuInput = document.getElementById('danmakuInput');
-    if (danmakuInput) danmakuInput.placeholder = t('danmaku_placeholder');
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
 }
 
@@ -1685,49 +1679,6 @@ function resetSkillForm() {
     document.getElementById('cancelSkillEdit').style.display = 'none';
 }
 
-// ===== 弹幕墙 =====
-function initDanmaku() {
-    var stage = document.getElementById('danmakuStage');
-    var input = document.getElementById('danmakuInput');
-    var sendBtn = document.getElementById('danmakuSend');
-    if (!stage || !input || !sendBtn) return;
-    var DANMAKU_KEY = 'laozig_danmaku';
-    var defaultBullets = ['Hello World!', '赛博朋克风太酷了', '逆向工程爱好者路过', 'BugFree!'];
-    function getBullets() { try { var raw = localStorage.getItem(DANMAKU_KEY); return raw ? JSON.parse(raw) : defaultBullets; } catch(e) { return defaultBullets; } }
-    function saveBullets(list) { localStorage.setItem(DANMAKU_KEY, JSON.stringify(list.slice(-100))); }
-    function fire(text) {
-        var el = document.createElement('div');
-        el.className = 'danmaku-bullet';
-        el.textContent = text;
-        el.style.top = Math.random() * (stage.offsetHeight - 30) + 'px';
-        el.style.animationDuration = (6 + Math.random() * 4) + 's';
-        var colors = ['var(--cyan)', 'var(--pink)', 'var(--green)', 'var(--orange)', 'var(--purple)', 'var(--text-primary)'];
-        el.style.color = colors[Math.floor(Math.random() * colors.length)];
-        stage.appendChild(el);
-        setTimeout(function() { el.remove(); }, 10000);
-    }
-    function autoFire() {
-        var bullets = getBullets();
-        if (bullets.length > 0) fire(bullets[Math.floor(Math.random() * bullets.length)]);
-        setTimeout(autoFire, 2000 + Math.random() * 3000);
-    }
-    function send() {
-        var text = input.value.trim();
-        if (!text) return;
-        fire(text);
-        var bullets = getBullets();
-        bullets.push(text);
-        saveBullets(bullets);
-        input.value = '';
-        showToast(t('danmaku_sent'));
-    }
-    sendBtn.addEventListener('click', send);
-    input.addEventListener('keydown', function(e) { if (e.key === 'Enter') send(); });
-    var bullets = getBullets();
-    for (var i = 0; i < 3; i++) { setTimeout(function() { fire(bullets[Math.floor(Math.random() * bullets.length)]); }, i * 800); }
-    setTimeout(autoFire, 4000);
-}
-
 // ===== 阅读进度条 =====
 function initReadingProgress() {
     var bar = document.getElementById('readingProgressBar');
@@ -2208,7 +2159,6 @@ document.addEventListener('DOMContentLoaded', function() {
     // 初始化各模块
     initTerminal();
     initSearch();
-    initDanmaku();
     initReadingProgress();
     initMdEditor();
     initBlogImageHelper();
