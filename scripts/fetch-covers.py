@@ -91,12 +91,20 @@ def book_cover(item):
     title = re.sub(r'\s*\([^)]*\)\s*$', '', item.get('title') or '')
     parts = re.split(r'\s*/\s*', title, maxsplit=1)
     queries = [parts[-1] if len(parts) > 1 else parts[0], parts[0]]
+    author = item.get('author') or ''
+    # split "中文名 (English Name)" and keep tokens for matching
+    author_tokens = [token.strip().lower() for token in re.split(r'[()/,]', author) if token.strip()]
     for query in queries:
         try:
-            data = fetch_json('https://openlibrary.org/search.json?title=' + urllib.parse.quote(query) + '&limit=3')
-            for doc in data.get('docs', []):
-                if doc.get('cover_i'):
+            data = fetch_json('https://openlibrary.org/search.json?title=' + urllib.parse.quote(query) + '&limit=8')
+            docs = [d for d in data.get('docs', []) if d.get('cover_i')]
+            # prefer entries whose author matches the requested author
+            for doc in docs:
+                names = ' '.join(doc.get('author_name') or []).lower()
+                if author_tokens and any(token in names or names in token for token in author_tokens):
                     return 'https://covers.openlibrary.org/b/id/' + str(doc['cover_i']) + '-L.jpg'
+            if docs:
+                return 'https://covers.openlibrary.org/b/id/' + str(docs[0]['cover_i']) + '-L.jpg'
         except Exception:
             pass
     return None

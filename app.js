@@ -1834,6 +1834,7 @@ function editBook(id) {
     document.getElementById('bookEditId').value = id;
     document.getElementById('bookTitle').value = book.title;
     document.getElementById('bookAuthor').value = book.author || '';
+    document.getElementById('bookCover').value = book.cover || '';
     document.getElementById('bookStatus').value = book.status;
     document.getElementById('bookRating').value = book.rating || '';
     document.getElementById('bookNote').value = book.note || '';
@@ -1902,7 +1903,7 @@ function resetMovieForm() {
 function resetBookForm() {
     document.getElementById('bookEditTitle').textContent = '添加书籍';
     document.getElementById('bookEditId').value = '';
-    ['bookTitle','bookAuthor','bookRating','bookNote'].forEach(function(id) { document.getElementById(id).value = ''; });
+    ['bookTitle','bookAuthor','bookCover','bookRating','bookNote'].forEach(function(id) { document.getElementById(id).value = ''; });
     document.getElementById('addBook').textContent = '添加';
     document.getElementById('cancelBookEdit').style.display = 'none';
 }
@@ -2572,22 +2573,35 @@ document.addEventListener('DOMContentLoaded', function() {
         var editId = document.getElementById('bookEditId').value;
         var title = document.getElementById('bookTitle').value.trim();
         var author = document.getElementById('bookAuthor').value.trim();
+        var cover = document.getElementById('bookCover').value.trim();
         var status = document.getElementById('bookStatus').value;
         var rating = document.getElementById('bookRating').value;
         var note = document.getElementById('bookNote').value.trim();
         if (!title) { showToast('书名不能为空', true); return; }
-        var data = loadData();
-        if (editId) {
-            var book = data.books.find(function(b) { return b.id === editId; });
-            if (book) { book.title = title; book.author = author; book.status = status; book.rating = rating ? parseInt(rating) : 0; book.note = note; }
-            showToast(t('book_updated'));
-        } else {
-            data.books.push({ id: genId(), title: title, author: author, status: status, rating: rating ? parseInt(rating) : 0, note: note, created: Date.now() });
-            showToast(t('book_added'));
+        function saveBook(finalCover) {
+            var data = loadData();
+            if (editId) {
+                var book = data.books.find(function(b) { return b.id === editId; });
+                if (book) { book.title = title; book.author = author; book.cover = finalCover; book.status = status; book.rating = rating ? parseInt(rating) : 0; book.note = note; }
+                showToast(t('book_updated'));
+            } else {
+                data.books.push({ id: genId(), title: title, author: author, cover: finalCover, status: status, rating: rating ? parseInt(rating) : 0, note: note, created: Date.now() });
+                showToast(t('book_added'));
+            }
+            saveData(data);
+            resetBookForm();
+            renderAdminLists();
         }
-        saveData(data);
-        resetBookForm();
-        renderAdminLists();
+        if (cover) {
+            saveBook(cover);
+            return;
+        }
+        fetch('/api/book-cover?title=' + encodeURIComponent(title) + '&author=' + encodeURIComponent(author))
+            .then(function (r) { return r.ok ? r.json() : {}; })
+            .then(function (result) {
+                saveBook(result && result.cover ? result.cover : '');
+            })
+            .catch(function () { saveBook(''); });
     });
     document.getElementById('cancelBookEdit').addEventListener('click', resetBookForm);
 

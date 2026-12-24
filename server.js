@@ -31,6 +31,8 @@ const ADMIN_FAIL_LIMIT = 8;
 const ADMIN_BLOCK_MS = 15 * 60 * 1000;
 const coverInFlight = new Map();
 const adminFailures = new Map();
+const bookCoverLookupCache = new Map();
+const BOOK_COVER_LOOKUP_TTL_MS = 30 * 60 * 1000;
 const CONTENT_SECURITY_POLICY = [
     "default-src 'self'",
     "img-src 'self' data: https: blob:",
@@ -724,6 +726,97 @@ app.get('/api/blogs/:id', (req, res) => {
         else res.status(404).json({ error: '博客不存在' });
     } catch (e) {
         res.status(500).json({ error: '读取失败' });
+    }
+});
+
+function normalizeAuthorTokens(author) {
+    return String(author || "")
+        .split(/[()\/,]/)
+        .map(part => part.trim().toLowerCase())
+        .filter(Boolean);
+}
+
+function normalizeCoverText(value) {
+    return String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ")
+        .trim();
+}
+
+function authorMatches(author, doc) {
+    const tokens = normalizeAuthorTokens(author).map(normalizeCoverText).filter(Boolean);
+    if (!tokens.length) return false;
+    const names = normalizeCoverText((doc.author_name || []).join(" "));
+    return tokens.some(token => {
+        if (!token) return false;
+        if (names.includes(token)) return true;
+        const words = token.split(/\s+/).filter(Boolean);
+        return words.length > 1 && words.every(word => names.includes(word));
+    });
+}
+
+function titleQueries(title) {
+    const raw = String(title || "").trim();
+    const base = raw.replace(/\s*\([^)]*\)\s*$/, "");
+    const parts = base.split(/\s*\/\s*/).map(part => part.trim()).filter(Boolean);
+    const queries = [];
+    if (parts.length > 1) {
+        queries.push(parts.slice(1).join(" "));
+        queries.push(parts[0]);
+    } else {
+        queries.push(base);
+    }
+    return [...new Set(queries.slice(0, 3))];
+}
+
+async function lookupBookCover(title, author) {
+    const queries = titleQueries(title).map(q => q.slice(0, 120)).filter(Boolean);
+    if (!queries.length) return "";
+    const cacheKey = (title + "|" + (author || "")).toLowerCase();
+    const cached = bookCoverLookupCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < BOOK_COVER_LOOKUP_TTL_MS) return cached.cover;
+    let fallbackCover = "";
+    for (const queryTitle of queries) {
+        const url = "https://openlibrary.org/search.json?title=" + encodeURIComponent(queryTitle) + "&limit=8";
+        try {
+            const response = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (laozig archive)" } });
+            if (!response.ok) continue;
+            const data = await response.json();
+            const docs = (data.docs || []).filter(doc => doc && doc.cover_i);
+            if (!docs.length) continue;
+            const matched = docs.find(doc => authorMatches(author, doc));
+            const chosen = matched || docs[0];
+            const cover = "https://covers.openlibrary.org/b/id/" + chosen.cover_i + "-L.jpg";
+            if (matched) {
+                bookCoverLookupCache.set(cacheKey, { cover, at: Date.now() });
+                return cover;
+            }
+            if (!fallbackCover) fallbackCover = cover;
+        } catch (e) {}
+    }
+    bookCoverLookupCache.set(cacheKey, { cover: fallbackCover, at: Date.now() });
+    if (bookCoverLookupCache.size > 500) {
+        for (const [key, value] of bookCoverLookupCache.entries()) {
+            if (Date.now() - value.at > BOOK_COVER_LOOKUP_TTL_MS) bookCoverLookupCache.delete(key);
+        }
+    }
+    return fallbackCover;
+}
+
+app.get("/api/book-cover", async (req, res) => {
+    const title = typeof req.query.title === "string" ? req.query.title.trim() : "";
+    const author = typeof req.query.author === "string" ? req.query.author.trim() : "";
+    if (!title) {
+        res.status(400).json({ error: "缺少书名" });
+        return;
+    }
+    try {
+        const cover = await lookupBookCover(title, author);
+        res.json({ cover: cover });
+    } catch (e) {
+        res.json({ cover: "" });
     }
 });
 
