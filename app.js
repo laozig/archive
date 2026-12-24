@@ -4,6 +4,7 @@
 
 // ===== 数据层 =====
 const DB_KEY = 'laozig_data';
+const LANG_STORAGE_KEY = 'laozig_lang';
 
 const defaultData = {
     about: '一个热爱逆向工程与安全研究的开发者。专注于 Web 安全、移动安全、恶意代码分析。',
@@ -88,13 +89,27 @@ const i18n = {
 
 function t(key) {
     const data = loadData();
-    const lang = data.lang || 'zh';
+    const lang = getPreferredLang(data);
     return (i18n[lang] && i18n[lang][key]) || (i18n.zh[key]) || key;
+}
+
+function getPreferredLang(data) {
+    try {
+        var stored = localStorage.getItem(LANG_STORAGE_KEY);
+        if (stored === 'zh' || stored === 'en') return stored;
+    } catch (e) {}
+    return (data && data.lang) || 'zh';
+}
+
+function setPreferredLang(lang) {
+    try {
+        localStorage.setItem(LANG_STORAGE_KEY, lang === 'en' ? 'en' : 'zh');
+    } catch (e) {}
 }
 
 function applyLang() {
     const data = loadData();
-    const lang = data.lang || 'zh';
+    const lang = getPreferredLang(data);
     const btn = document.getElementById('navLangBtn');
     if (btn) btn.textContent = lang === 'zh' ? 'EN' : 'CN';
     const navMap = { home: 'home', blog: 'blog', projects: 'projects', tools: 'tools', github: 'github', bookshelf: 'bookshelf', cinema: 'cinema', mood: 'mood' };
@@ -115,10 +130,14 @@ function applyLang() {
 
 function toggleLang() {
     const data = loadData();
-    data.lang = data.lang === 'zh' ? 'en' : 'zh';
-    saveData(data);
+    const next = getPreferredLang(data) === 'zh' ? 'en' : 'zh';
+    setPreferredLang(next);
+    if (hasAdminAccess()) {
+        data.lang = next;
+        saveData(data);
+    }
     applyLang();
-    showToast(data.lang === 'zh' ? '已切换到中文' : 'Switched to English');
+    showToast(next === 'zh' ? '已切换到中文' : 'Switched to English');
 }
 
 // 服务端数据缓存
@@ -416,9 +435,13 @@ function formatTime(ts) {
 }
 
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    if (text === null || text === undefined) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function escapeXml(text) {
@@ -639,8 +662,8 @@ class Router {
 // ===== 打字机效果 =====
 function initTypingEffect() {
     const sub = document.getElementById('heroSubtitle');
-    if (!sub) return;
-    const text = sub.textContent;
+    if (!sub || sub.dataset.typed) return;
+    const text = sub.textContent || defaultData.subtitle;
     sub.textContent = '';
     sub.dataset.typed = '1';
     sub.style.borderRight = '2px solid var(--cyan)';
@@ -668,9 +691,7 @@ function renderHome() {
     document.getElementById('statMoods').textContent = data.moods.length;
     document.getElementById('statBooks').textContent = data.books.length;
     document.getElementById('aboutText').textContent = data.about;
-    if (!document.getElementById('heroSubtitle').dataset.typed) {
-        document.getElementById('heroSubtitle').textContent = data.subtitle || defaultData.subtitle;
-    }
+    document.getElementById('heroSubtitle').textContent = data.subtitle || defaultData.subtitle;
     document.getElementById('heroTags').innerHTML = (data.tags || []).map(tag => '<span class="tag">' + escapeHtml(tag) + '</span>').join('');
     renderMoodItems('homeMoodList', data.moods.slice(-3).reverse());
     renderSkills(data.skills || []);
@@ -1862,12 +1883,12 @@ function initCustomCSS() {
     var clearBtn = document.getElementById('clearCSS');
     var previewBtn = document.getElementById('previewCSS');
     var status = document.getElementById('cssStatus');
-    if (!textarea || !applyBtn) return;
     var CSS_KEY = 'laozig_custom_css';
     var styleEl = document.getElementById('customCSSStyle');
     var saved = localStorage.getItem(CSS_KEY);
-    if (saved) { textarea.value = saved; injectCSS(saved); }
     function injectCSS(css) { if (!styleEl) { styleEl = document.createElement('style'); styleEl.id = 'customCSSStyle'; document.head.appendChild(styleEl); } styleEl.textContent = css; }
+    if (saved) { if (textarea) textarea.value = saved; injectCSS(saved); }
+    if (!textarea || !applyBtn) return;
     applyBtn.addEventListener('click', function() { localStorage.setItem(CSS_KEY, textarea.value); injectCSS(textarea.value); if (status) status.textContent = '✅ CSS 已应用并保存'; showToast(t('css_applied')); });
     clearBtn.addEventListener('click', function() { textarea.value = ''; localStorage.removeItem(CSS_KEY); if (styleEl) styleEl.textContent = ''; if (status) status.textContent = '🗑️ 已清除自定义 CSS'; showToast(t('css_cleared')); });
     previewBtn.addEventListener('click', function() { injectCSS(textarea.value); if (status) status.textContent = '👁️ 预览中（未保存）'; });
@@ -2005,11 +2026,13 @@ document.addEventListener('DOMContentLoaded', function() {
         var data = serverData || loadData();
         applyTheme(data.theme || 'default');
         applyLang();
+        if (typeof refreshRandomBlogBtn === 'function') refreshRandomBlogBtn();
         if (isAdminEntry() && hasAdminPage()) {
             router.navigate('admin');
         } else if (!openBlogFromLocation()) {
             renderHome();
         }
+        initTypingEffect();
     });
 
     // 导航滚动
@@ -2045,7 +2068,6 @@ document.addEventListener('DOMContentLoaded', function() {
     var langBtn = document.getElementById('navLangBtn');
     if (langBtn) langBtn.addEventListener('click', toggleLang);
     initCustomCursor();
-    initTypingEffect();
 
     // 实时时钟
     updateClock();
@@ -2364,15 +2386,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }).catch(function() {});
     }
 
+    }
+
     waitForInitialData(5000).then(openBlogFromLocation);
     window.addEventListener('hashchange', openBlogFromLocation);
 
-    }
-
     // 辅助功能模块初始化
     initCodeCopyButtons();
-    initPWAInstall();
     initOfflineDetection();
+    initMusicPlayer();
     initMobileNav();
     initLazyImages();
     initTerminalTabComplete();
@@ -2616,35 +2638,6 @@ function checkStorageUsage() {
     } catch (e) { warning.classList.remove('show'); }
 }
 
-// PWA 安装提示
-var deferredPrompt = null;
-function initPWAInstall() {
-    window.addEventListener('beforeinstallprompt', function(e) {
-        e.preventDefault();
-        deferredPrompt = e;
-        var banner = document.getElementById('pwaInstallBanner');
-        if (banner) {
-            setTimeout(function() { banner.classList.add('show'); }, 3000);
-        }
-    });
-    var installBtn = document.getElementById('pwaInstallBtn');
-    var dismissBtn = document.getElementById('pwaDismissBtn');
-    if (installBtn) {
-        installBtn.addEventListener('click', function() {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                deferredPrompt.userChoice.then(function() { deferredPrompt = null; });
-            }
-            document.getElementById('pwaInstallBanner').classList.remove('show');
-        });
-    }
-    if (dismissBtn) {
-        dismissBtn.addEventListener('click', function() {
-            document.getElementById('pwaInstallBanner').classList.remove('show');
-        });
-    }
-}
-
 // 离线检测
 function initOfflineDetection() {
     var toast = document.getElementById('offlineToast');
@@ -2656,6 +2649,121 @@ function initOfflineDetection() {
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
     update();
+}
+
+// 赛博音乐播放器（WebAudio 合成，无外部音频文件）
+function initMusicPlayer() {
+    var player = document.getElementById('musicPlayer');
+    var toggle = document.getElementById('musicToggle');
+    var panel = document.getElementById('musicPanel');
+    var playBtn = document.getElementById('musicPlay');
+    var prevBtn = document.getElementById('musicPrev');
+    var nextBtn = document.getElementById('musicNext');
+    var volume = document.getElementById('musicVolume');
+    var titleEl = document.getElementById('musicTitle');
+    var progressBar = document.getElementById('musicProgressBar');
+    if (!player || !toggle || !panel || !playBtn) return;
+
+    var TRACKS = [
+        { name: '赛博朋克电台', root: 220, steps: [0, 3, 7, 10, 7, 3], tempo: 0.38 },
+        { name: '霓虹夜行', root: 174.61, steps: [0, 5, 7, 12, 7, 5], tempo: 0.42 },
+        { name: '深夜终端', root: 196, steps: [0, 4, 7, 11, 7, 4], tempo: 0.46 }
+    ];
+    var trackIndex = 0;
+    var audioCtx = null;
+    var masterGain = null;
+    var isPlaying = false;
+    var stepTimer = null;
+    var stepIndex = 0;
+    var trackStart = 0;
+
+    function ensureContext() {
+        if (audioCtx) return true;
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = (parseInt(volume && volume.value, 10) || 50) / 100 * 0.18;
+        masterGain.connect(audioCtx.destination);
+        return true;
+    }
+
+    function playNote(freq, duration, type) {
+        if (!audioCtx || !masterGain) return;
+        var now = audioCtx.currentTime;
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        var filter = audioCtx.createBiquadFilter();
+        osc.type = type || 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        filter.type = 'lowpass';
+        filter.frequency.value = 1200;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.5, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.05);
+    }
+
+    function playStep() {
+        if (!isPlaying) return;
+        var track = TRACKS[trackIndex];
+        var semitone = track.steps[stepIndex % track.steps.length];
+        var freq = track.root * Math.pow(2, semitone / 12);
+        var duration = track.tempo * 1.6;
+        playNote(freq, duration, stepIndex % 2 === 0 ? 'sawtooth' : 'triangle');
+        if (stepIndex % track.steps.length === 0) {
+            playNote(track.root / 2, duration * 1.8, 'sine');
+        }
+        stepIndex++;
+        stepTimer = setTimeout(playStep, track.tempo * 1000);
+    }
+
+    function setPlayState(playing) {
+        isPlaying = playing;
+        if (playing) {
+            if (!ensureContext()) { showToast('当前浏览器不支持音频播放', true); isPlaying = false; return; }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            toggle.classList.add('playing');
+            playBtn.textContent = '⏸';
+            trackStart = Date.now();
+            playStep();
+        } else {
+            toggle.classList.remove('playing');
+            playBtn.textContent = '▶';
+            clearTimeout(stepTimer);
+        }
+    }
+
+    function switchTrack(delta) {
+        var wasPlaying = isPlaying;
+        if (wasPlaying) setPlayState(false);
+        trackIndex = (trackIndex + delta + TRACKS.length) % TRACKS.length;
+        stepIndex = 0;
+        if (titleEl) titleEl.textContent = TRACKS[trackIndex].name;
+        if (wasPlaying) setPlayState(true);
+    }
+
+    if (volume) {
+        volume.addEventListener('input', function() {
+            if (masterGain) masterGain.gain.value = (parseInt(volume.value, 10) || 0) / 100 * 0.18;
+        });
+    }
+    toggle.addEventListener('click', function() { panel.classList.toggle('open'); });
+    playBtn.addEventListener('click', function() { setPlayState(!isPlaying); });
+    if (prevBtn) prevBtn.addEventListener('click', function() { switchTrack(-1); });
+    if (nextBtn) nextBtn.addEventListener('click', function() { switchTrack(1); });
+
+    setInterval(function() {
+        if (!isPlaying || !progressBar) return;
+        var track = TRACKS[trackIndex];
+        var loopMs = track.steps.length * track.tempo * 1000;
+        var elapsed = (Date.now() - trackStart) % (loopMs * 4);
+        progressBar.style.width = (elapsed / (loopMs * 4) * 100) + '%';
+    }, 250);
 }
 
 // 底部移动端导航
@@ -2844,6 +2952,7 @@ function initSearchKeyNav() {
 }
 
 // 随机博客
+var refreshRandomBlogBtn = null;
 function initRandomBlog() {
     var btn = document.getElementById('randomBlogBtn');
     if (!btn) return;
@@ -2851,6 +2960,7 @@ function initRandomBlog() {
         var data = loadData();
         btn.classList.toggle('show', data.blogs.length > 1);
     }
+    refreshRandomBlogBtn = toggleBtn;
     btn.addEventListener('click', function() {
         var data = loadData();
         if (data.blogs.length === 0) return;
@@ -2864,14 +2974,6 @@ function initRandomBlog() {
         origOnPageChange(page);
         toggleBtn();
     };
-}
-
-// 博客阅读时间徽章（在列表中显示）
-function getReadTimeBadge(content) {
-    var plainText = (content || '').replace(/<[^>]*>/g, '').replace(/[#*`\[\]()!>_~\-|]/g, '');
-    var charCount = plainText.length;
-    var mins = Math.max(1, Math.ceil(charCount / 500));
-    return '<span class="blog-read-time">' + mins + ' min</span>';
 }
 
 // 覆盖默认 renderBlogList 为分页版本

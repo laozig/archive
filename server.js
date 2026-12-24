@@ -243,7 +243,7 @@ function normalizeData(input) {
     base.subtitle = toText(source.subtitle, 160) || DEFAULT_DATA.subtitle;
     base.tags = normalizeTags(source.tags);
     const usedBlogSlugs = new Set();
-    base.blogs = toList(source.blogs).map(item => normalizeBlog(item, usedBlogSlugs)).filter(item => item.title && item.content);
+    base.blogs = toList(source.blogs).map(item => normalizeBlog(item, usedBlogSlugs)).filter(item => item.title);
     base.drafts = toList(source.drafts).map(item => normalizeBlog(item)).filter(item => item.title || item.content);
     base.projects = toList(source.projects).map(normalizeProject).filter(item => item.name);
     base.tools = toList(source.tools).map(normalizeTool).filter(item => item.name);
