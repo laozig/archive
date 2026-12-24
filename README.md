@@ -1,6 +1,6 @@
-# ⚡ LAOZIG | 赛博风个人综合站 V3
+# ✦ LAOZIG | 个人综合站 V5
 
-> 一个赛博朋克风格的个人综合站，使用 `Express` 提供共享内容 API，并以 `localStorage` 作为前端缓存层。
+> 一个克制克制的暗色系个人综合站，使用 `Express` 提供共享内容 API，并以 `localStorage` 作为前端缓存层。
 
 ![HTML5](https://img.shields.io/badge/-HTML5-E34F26?logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/-CSS3-1572B6?logo=css3&logoColor=white)
@@ -13,12 +13,12 @@
 ### 核心模块
 | 模块 | 说明 |
 |------|------|
-| 🏠 **主页** | Glitch 标题、打字机副标题、技能栈进度条、活动热力图、最新动态 |
+| 🏠 **主页** | 打字机副标题、技能栈进度条、活动热力图、最新动态、终端 |
 | 📝 **博客** | Markdown 支持、中文标题固定别名、分类过滤、自动目录、阅读进度、独立 SEO、系统分享、草稿箱 |
 | 🔧 **项目** | 标签分类、GitHub Stars 展示 |
 | 🛠 **工具箱** | 分类管理常用工具 |
-| 📚 **书架** | 在读/已读/想读状态、评分、读书笔记 |
-| 🎬 **影视柜** | 电影/剧集/动画/纪录片分类、评分、短评 |
+| 📚 **书架** | 在读/已读/想读状态、评分、读书笔记、分页、排序、搜索 |
+| 🎬 **影视柜** | 电影/剧集/动画/纪录片分类、状态/年代筛选、排序、搜索、分页、真实海报 |
 | 💬 **GitHub** | 自动拉取 GitHub 用户信息和仓库列表 |
 | 💭 **碎碎念** | 带表情的动态时间线 |
 
@@ -46,14 +46,12 @@
 | 📡 **RSS 订阅** | 动态生成 RSS + 后台一键下载 |
 
 ### 视觉效果
-- 🌐 粒子连线背景（鼠标交互）
-- 📺 CRT 扫描线效果
-- ⚡ Glitch 标题动画
+- 🎨 暗色层次设计系统（无衬线正文、统一圆角、克制强调色）
 - ⌨️ 副标题打字机效果
-- 🔄 页面过渡闪烁效果
 - 📖 博客阅读进度条
-- 🎵 赛博风音乐播放器
-- 🌙 伪装模式（浅色背景，隐藏赛博风）
+- 🎵 WebAudio 赛博氛围音乐播放器
+- 🖼️ 真实影视海报与书封（服务端代理 + 本地缓存）
+- 🌙 伪装模式（浅色背景）
 
 ### SEO & PWA
 - 每篇博客独立的 Open Graph / Twitter Card 元信息
@@ -169,10 +167,11 @@ weblog/
 ├── index.html       # 页面结构
 ├── style.css        # 赛博风样式（含 6 种主题 + 全模块样式）
 ├── app.js           # 前端渲染、路由、编辑与分享逻辑
-├── server.js        # Express API、动态 SEO、原子存储与备份
+├── server.js        # Express API、动态 SEO、原子存储、备份与封面代理缓存
 ├── manifest.json    # PWA 清单
 ├── sw.js            # Service Worker 静态资源缓存
 ├── vendor/          # 本地化前端依赖
+├── scripts/         # 运维脚本（封面补全、冒烟测试）
 ├── Caddyfile        # Caddy 部署配置
 ├── nginx.conf       # Nginx 部署配置
 └── README.md        # 项目文档
@@ -194,6 +193,7 @@ weblog/
 - **前端**：HTML + CSS + 原生 JavaScript，依赖本地化的 Markdown、净化与代码高亮库
 - **服务端**：Node.js + Express，共享内容 API 与服务端动态 SEO
 - **数据存储**：`.storage/data.json` 原子写入，最近 10 份自动备份；`localStorage` 仅作为公开数据缓存
+- **封面缓存**：`.storage/covers/` 本地磁盘缓存（最多 400 张，超限淘汰最旧），响应带一年 immutable 缓存
 - **PWA**：Service Worker + manifest.json，支持安装与静态资源缓存
 - **API**：站内内容 API + GitHub 公开 API
 - **兼容性**：现代浏览器（Chrome/Edge/Firefox/Safari）

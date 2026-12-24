@@ -919,7 +919,7 @@ function renderTools() {
 
 var CINEMA_PAGE_SIZE = 18;
 var BOOK_PAGE_SIZE = 12;
-var cinemaState = { type: 'all', status: 'all', query: '', sort: 'created-desc', page: 1 };
+var cinemaState = { type: 'all', status: 'all', decade: 'all', query: '', sort: 'created-desc', page: 1 };
 var bookState = { status: 'all', query: '', sort: 'created-desc', page: 1 };
 
 function renderPagination(containerId, currentPage, totalPages, onPage) {
@@ -1179,10 +1179,27 @@ function renderCinema(filter, statusFilter, page) {
             renderCinema(state.type, state.status);
         });
     }
+    var decadeSelect = document.getElementById('movieDecade');
+    if (decadeSelect && !decadeSelect.dataset.bound) {
+        decadeSelect.dataset.bound = '1';
+        decadeSelect.value = state.decade || 'all';
+        decadeSelect.addEventListener('change', function() {
+            state.decade = decadeSelect.value;
+            state.page = 1;
+            renderCinema(state.type, state.status);
+        });
+    }
+    if (decadeSelect) decadeSelect.value = state.decade || 'all';
 
     var filtered = movies.filter(function(m) {
         if (state.type !== 'all' && m.type !== state.type) return false;
         if (state.status !== 'all' && m.status !== state.status) return false;
+        if (state.decade && state.decade !== 'all') {
+            var yearMatch = String(m.title || '').match(/\((\d{4})/);
+            var year = yearMatch ? parseInt(yearMatch[1], 10) : 0;
+            var decadeStart = parseInt(state.decade, 10);
+            if (!year || year < decadeStart || year > decadeStart + 9) return false;
+        }
         if (state.query) {
             var hay = ((m.title || '') + ' ' + (m.director || '') + ' ' + (m.cast || '') + ' ' + (m.note || '')).toLowerCase();
             if (hay.indexOf(state.query) === -1) return false;
@@ -1203,7 +1220,10 @@ function renderCinema(filter, statusFilter, page) {
         var resetBtn = document.getElementById('movieResetFilters');
         if (resetBtn) resetBtn.addEventListener('click', function() {
             state.query = ''; state.type = 'all'; state.status = 'all'; state.page = 1;
+            state.decade = 'all';
             if (searchInput) searchInput.value = '';
+            var decadeEl = document.getElementById('movieDecade');
+            if (decadeEl) decadeEl.value = 'all';
             renderCinema('all', 'all');
         });
         renderPagination('moviePagination', 1, 1, function() {});
@@ -3602,6 +3622,7 @@ function buildCinemaQuery() {
     if (cinemaState.page > 1) params.push('page=' + cinemaState.page);
     if (cinemaState.type && cinemaState.type !== 'all') params.push('type=' + encodeURIComponent(cinemaState.type));
     if (cinemaState.status && cinemaState.status !== 'all') params.push('status=' + encodeURIComponent(cinemaState.status));
+    if (cinemaState.decade && cinemaState.decade !== 'all') params.push('decade=' + encodeURIComponent(cinemaState.decade));
     if (cinemaState.query) params.push('q=' + encodeURIComponent(cinemaState.query));
     if (cinemaState.sort && cinemaState.sort !== 'created-desc') params.push('sort=' + encodeURIComponent(cinemaState.sort));
     return params.join('&');
@@ -3643,6 +3664,7 @@ function applyQueryToMediaState(page, search) {
         cinemaState.page = pageNum > 0 ? pageNum : 1;
         cinemaState.type = params.get('type') || 'all';
         cinemaState.status = params.get('status') || 'all';
+        cinemaState.decade = params.get('decade') || 'all';
         cinemaState.query = (params.get('q') || '').toLowerCase();
         cinemaState.sort = params.get('sort') || 'created-desc';
         var si = document.getElementById('movieSearch');

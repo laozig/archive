@@ -25,7 +25,12 @@ const COVER_HOST_ALLOWLIST = [
     'archive.org'
 ];
 const COVER_MAX_BYTES = 2 * 1024 * 1024;
+const COVER_CACHE_MAX_FILES = 400;
+const ADMIN_FAIL_WINDOW_MS = 10 * 60 * 1000;
+const ADMIN_FAIL_LIMIT = 8;
+const ADMIN_BLOCK_MS = 15 * 60 * 1000;
 const coverInFlight = new Map();
+const adminFailures = new Map();
 const CONTENT_SECURITY_POLICY = [
     "default-src 'self'",
     "img-src 'self' data: https: blob:",
@@ -489,20 +494,36 @@ async function fetchCoverToCache(url) {
                 const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`;
                 fs.writeFileSync(tempPath, buffer);
                 fs.renameSync(tempPath, target);
+                pruneCoverCache();
                 return target;
             } catch (error) {
                 lastError = error;
             } finally {
                 clearTimeout(timer);
+                coverInFlight.delete(key);
             }
         }
-        coverInFlight.delete(key);
         throw lastError || new Error('cover_fetch_failed');
     })();
 
     coverInFlight.set(key, task);
-    task.catch(() => coverInFlight.delete(key));
     return task;
+}
+
+function pruneCoverCache() {
+    try {
+        const names = fs.readdirSync(COVER_CACHE_DIR).filter(name => !name.endsWith('.tmp'));
+        if (names.length <= COVER_CACHE_MAX_FILES) return;
+        const entries = names.map(name => {
+            const full = path.join(COVER_CACHE_DIR, name);
+            let mtime = 0;
+            try { mtime = fs.statSync(full).mtimeMs; } catch (e) {}
+            return { full, mtime };
+        }).sort((a, b) => a.mtime - b.mtime);
+        entries.slice(0, entries.length - COVER_CACHE_MAX_FILES).forEach(entry => {
+            try { fs.unlinkSync(entry.full); } catch (e) {}
+        });
+    } catch (e) {}
 }
 
 function getSiteOrigin(req) {
@@ -532,12 +553,64 @@ function escapeXml(value) {
         .replace(/'/g, '&apos;');
 }
 
-function requireAdmin(req, res, next) {
-    const requestKey = req.get('x-admin-key');
-    if (!requestKey || requestKey !== ADMIN_KEY) {
-        return res.status(401).json({ error: '未授权' });
+function safeKeyEqual(requestKey) {
+    if (typeof requestKey !== 'string' || !requestKey) return false;
+    const expected = Buffer.from(ADMIN_KEY, 'utf8');
+    const actual = Buffer.from(requestKey, 'utf8');
+    if (expected.length !== actual.length) return false;
+    return crypto.timingSafeEqual(expected, actual);
+}
+
+function getClientIp(req) {
+    const forwarded = (req.get('x-forwarded-for') || '').split(',')[0].trim();
+    return forwarded || req.ip || 'unknown';
+}
+
+function isAdminBlocked(ip) {
+    const entry = adminFailures.get(ip);
+    if (!entry) return false;
+    if (entry.blockedUntil && entry.blockedUntil > Date.now()) return true;
+    if (Date.now() - entry.firstAt > ADMIN_FAIL_WINDOW_MS) {
+        adminFailures.delete(ip);
+        return false;
     }
-    next();
+    return false;
+}
+
+function recordAdminFailure(ip) {
+    const now = Date.now();
+    const entry = adminFailures.get(ip) || { count: 0, firstAt: now, blockedUntil: 0 };
+    if (now - entry.firstAt > ADMIN_FAIL_WINDOW_MS) {
+        entry.count = 0;
+        entry.firstAt = now;
+        entry.blockedUntil = 0;
+    }
+    entry.count += 1;
+    if (entry.count >= ADMIN_FAIL_LIMIT) {
+        entry.blockedUntil = now + ADMIN_BLOCK_MS;
+    }
+    adminFailures.set(ip, entry);
+    if (adminFailures.size > 5000) {
+        const cutoff = Date.now() - ADMIN_FAIL_WINDOW_MS;
+        for (const [key, value] of adminFailures.entries()) {
+            if (value.blockedUntil < cutoff && value.firstAt < cutoff) adminFailures.delete(key);
+        }
+    }
+}
+
+function requireAdmin(req, res, next) {
+    const ip = getClientIp(req);
+    const requestKey = req.get('x-admin-key');
+    if (safeKeyEqual(requestKey)) {
+        adminFailures.delete(ip);
+        return next();
+    }
+    if (isAdminBlocked(ip)) {
+        res.set('Retry-After', String(Math.ceil((adminFailures.get(ip).blockedUntil - Date.now()) / 1000)));
+        return res.status(429).json({ error: '尝试次数过多，请稍后再试' });
+    }
+    recordAdminFailure(ip);
+    return res.status(401).json({ error: '未授权' });
 }
 
 initData();
