@@ -510,8 +510,21 @@ app.get(['/data.json', '/package.json', '/package-lock.json', '/server.js', '/ad
     res.status(404).send('Not Found');
 });
 
+function getDataEtag() {
+    const stat = fs.statSync(DATA_FILE);
+    return `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+}
+
 app.get('/api/data', (req, res) => {
     try {
+        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        const etag = getDataEtag();
+        res.set('ETag', etag);
+        const ifNoneMatch = req.get('if-none-match');
+        if (ifNoneMatch && ifNoneMatch.split(/\s*,\s*/).includes(etag)) {
+            res.status(304).end();
+            return;
+        }
         res.json(getPublicData(readData()));
     } catch (e) {
         res.status(500).json({ error: '读取数据失败' });
@@ -680,10 +693,24 @@ Object.entries(PUBLIC_ASSETS).forEach(([routePath, assetPath]) => {
 });
 
 app.use('/vendor', express.static(path.join(__dirname, 'vendor'), {
-    fallthrough: false,
+    fallthrough: true,
     immutable: true,
     maxAge: '30d'
 }));
+
+app.use((req, res) => {
+    res.status(404).type('text/plain').send('Not Found');
+});
+
+app.use((err, req, res, next) => {
+    if (err && (err.status === 404 || err.statusCode === 404)) {
+        res.status(404).type('text/plain').send('Not Found');
+        return;
+    }
+    console.error('[ERROR]', req.method, req.originalUrl, err && err.message);
+    if (res.headersSent) return next(err);
+    res.status(500).type('text/plain').send('Internal Server Error');
+});
 
 app.listen(PORT, () => {
     console.log(`[LAOZIG] 服务器启动 http://localhost:${PORT}`);
