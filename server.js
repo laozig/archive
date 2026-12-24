@@ -220,6 +220,7 @@ function normalizeBook(item) {
 function normalizeMovie(item) {
     const allowedType = ['movie', 'tv', 'anime', 'docu'];
     const allowedStatus = ['watched', 'watching', 'wishlist'];
+    const rating = Number(item && item.rating);
     return {
         id: toId(item && item.id),
         title: toText(item && item.title, 160),
@@ -229,7 +230,7 @@ function normalizeMovie(item) {
         cover: toText(item && item.cover, 500),
         type: allowedType.includes(item && item.type) ? item.type : 'movie',
         status: allowedStatus.includes(item && item.status) ? item.status : 'watched',
-        rating: toInt(item && item.rating, 0, 10, 0),
+        rating: Number.isFinite(rating) ? Math.round(Math.max(0, Math.min(10, rating)) * 10) / 10 : 0,
         note: toText(item && item.note, 1200),
         created: toTimestamp(item && item.created)
     };

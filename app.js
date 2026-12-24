@@ -1082,10 +1082,11 @@ function renderCinemaCard(m, viewMode, typeLabels, statusLabels) {
     var title = splitMediaTitle(m.title);
     var typeLabel = typeLabels[m.type] || m.type;
     var statusLabel = statusLabels[m.status] || m.status;
+    var ratingText = m.rating ? Number(m.rating).toFixed(1) : '';
     var badge = '<span class="media-cover-type">' + escapeHtml(typeLabel) + '</span>' +
-        (m.rating ? '<span class="media-cover-rating">' + m.rating + '</span>' : '');
+        (m.rating ? '<span class="media-cover-rating">' + ratingText + '</span>' : '');
     var cover = renderMediaCover(m.cover, movieCoverStyle(m.type, m.id), badge, TYPE_ICONS[m.type] || '🎬');
-    var stars = m.rating ? '<div class="movie-rating" aria-label="评分">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + '<span>' + m.rating + '</span></div>' : '';
+    var stars = m.rating ? '<div class="movie-rating" aria-label="评分">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + '<span>' + ratingText + '</span></div>' : '';
     var metaLines = [
         m.director ? '<div class="movie-meta-line"><span class="movie-meta-label">导演</span><span class="movie-meta-value">' + escapeHtml(m.director) + '</span></div>' : '',
         m.cast ? '<div class="movie-meta-line"><span class="movie-meta-label">主演</span><span class="movie-meta-value">' + escapeHtml(m.cast) + '</span></div>' : ''
@@ -2548,17 +2549,18 @@ document.addEventListener('DOMContentLoaded', function() {
         var url = document.getElementById('movieUrl').value.trim();
         var type = document.getElementById('movieType').value;
         var status = document.getElementById('movieStatus').value;
-        var rating = document.getElementById('movieRating').value;
+        var rating = Number(document.getElementById('movieRating').value);
         var note = document.getElementById('movieNote').value.trim();
         if (!title) { showToast('影片名称不能为空', true); return; }
+        if (!Number.isFinite(rating) || rating < 0 || rating > 10) { showToast('评分需为 0 到 10 的数字', true); return; }
         var data = loadData();
         if (!data.movies) data.movies = [];
         if (editId) {
             var m = data.movies.find(function(movie) { return movie.id === editId; });
-            if (m) { m.title = title; m.director = director; m.cast = cast; m.url = url; m.type = type; m.status = status; m.rating = rating ? parseInt(rating) : 0; m.note = note; }
+            if (m) { m.title = title; m.director = director; m.cast = cast; m.url = url; m.type = type; m.status = status; m.rating = rating; m.note = note; }
             showToast(t('movie_updated'));
         } else {
-            data.movies.push({ id: genId(), title: title, director: director, cast: cast, url: url, type: type, status: status, rating: rating ? parseInt(rating) : 0, note: note, created: Date.now() });
+            data.movies.push({ id: genId(), title: title, director: director, cast: cast, url: url, type: type, status: status, rating: rating, note: note, created: Date.now() });
             showToast(t('movie_added'));
         }
         saveData(data);
