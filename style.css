@@ -3458,3 +3458,232 @@ code, pre, kbd, .terminal, .nav-clock {
   .movie-card-list .movie-rating-prominent { align-items: flex-start; text-align: left; }
   .movie-card-list .movie-card-main { padding: 0.7rem 0.75rem; }
 }
+
+/* ============================================================
+   V6 Media covers - real posters & full details
+   ============================================================ */
+.movie-card .media-cover,
+.book-cover {
+  position: relative;
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #0f1118;
+}
+.movie-card .media-cover-img,
+.book-cover .media-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.movie-card .media-cover-img.loaded,
+.book-cover .media-cover-img.loaded { opacity: 1; }
+.movie-card .media-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: linear-gradient(180deg, rgba(0,0,0,0.18), transparent 30%, transparent 70%, rgba(0,0,0,0.35));
+  pointer-events: none;
+}
+.movie-card .media-cover-fallback {
+  position: relative;
+  z-index: 1;
+  font-size: 2.2rem;
+  opacity: 0.55;
+  user-select: none;
+}
+.movie-card .media-cover-type,
+.movie-card .media-cover-rating {
+  z-index: 4;
+}
+.movie-card .media-cover-type {
+  top: 0.55rem;
+  left: 0.6rem;
+  background: rgba(8, 9, 14, 0.62);
+  backdrop-filter: blur(4px);
+}
+.movie-card .media-cover-rating {
+  top: 0.55rem;
+  right: 0.6rem;
+  background: rgba(8, 9, 14, 0.62);
+  backdrop-filter: blur(4px);
+  color: #f0a35c;
+}
+
+/* Cinema list view: portrait mini-cover */
+.movie-card-list .media-cover {
+  width: 112px;
+  min-height: 0;
+  height: 168px;
+  flex-shrink: 0;
+}
+.movie-card-list .movie-card-main { padding: 0.9rem 1rem; }
+.movie-card-list .movie-card-side {
+  width: 150px;
+  padding: 0.9rem 1rem;
+  align-items: flex-end;
+  justify-content: flex-start;
+  border-left: 1px solid var(--border);
+}
+.movie-card-list .movie-link-btn { margin-top: 0; }
+
+/* Remove truncation everywhere so all details are visible */
+.movie-card .movie-meta-line,
+.movie-card-list .movie-meta-line {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.movie-card .movie-note,
+.movie-card-list .movie-note {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.movie-card .media-orig,
+.book-card .media-orig {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
+}
+.book-card .book-note {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.book-cover .media-cover-img {
+  object-fit: cover;
+  object-position: center;
+}
+.book-cover::after {
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(0,0,0,0.35), transparent 30%);
+}
+.book-cover .media-cover-fallback {
+  font-size: 2.2rem;
+  opacity: 0.55;
+}
+.book-spine { z-index: 4; }
+
+/* Bookshelf: two columns max on wide screens so covers feel deliberate */
+.book-grid {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+@media (max-width: 768px) {
+  .movie-card-list .media-cover { width: 86px; height: 126px; }
+  .movie-card-list .movie-card-side {
+    width: auto;
+    padding: 0 0.8rem 0.8rem;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-left: 0;
+  }
+  .movie-card-list .movie-rating-prominent { align-items: flex-start; text-align: left; }
+}
+
+/* ============================================================
+   V7 Media covers polish - tighter covers + expandable notes
+   ============================================================ */
+.movie-card .media-cover,
+.book-cover {
+  height: 220px;
+}
+.movie-card-list .media-cover {
+  width: 112px;
+  height: 168px;
+}
+.book-cover .media-cover-img {
+  object-fit: cover;
+  object-position: center;
+}
+.movie-card .media-cover-img {
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+/* Notes: collapsed to 4 lines with an expand toggle */
+.movie-note-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+.movie-note-wrap .movie-note {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.62;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.movie-note-wrap.expanded .movie-note {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.movie-card-list .movie-note-wrap {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+.movie-card-list .movie-note-wrap .movie-note {
+  -webkit-line-clamp: 3;
+}
+.movie-card-list .movie-note-wrap.expanded .movie-note {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.note-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cyan);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  cursor: pointer;
+  opacity: 0.9;
+}
+.note-toggle:hover { text-decoration: underline; }
+
+/* Book notes: keep full (short enough), just tighten visuals */
+.book-card .book-note {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
+  font-size: 0.75rem;
+  line-height: 1.68;
+}
+
+@media (max-width: 768px) {
+  .movie-card .media-cover, .book-cover { height: 240px; }
+  .movie-card-list .media-cover { width: 86px; height: 126px; }
+}
