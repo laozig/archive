@@ -18,6 +18,14 @@ const PUBLIC_ASSETS = {
     '/manifest.json': 'manifest.json',
     '/sw.js': 'sw.js'
 };
+const COVER_CACHE_DIR = path.join(STORAGE_DIR, 'covers');
+const COVER_HOST_ALLOWLIST = [
+    'm.media-amazon.com',
+    'covers.openlibrary.org',
+    'archive.org'
+];
+const COVER_MAX_BYTES = 2 * 1024 * 1024;
+const coverInFlight = new Map();
 const CONTENT_SECURITY_POLICY = [
     "default-src 'self'",
     "img-src 'self' data: https: blob:",
@@ -436,6 +444,60 @@ function sendPublicAsset(res, assetPath) {
     res.sendFile(path.join(__dirname, assetPath));
 }
 
+function isAllowedCoverUrl(value) {
+    if (typeof value !== 'string') return false;
+    let parsed;
+    try {
+        parsed = new URL(value);
+    } catch (e) {
+        return false;
+    }
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return COVER_HOST_ALLOWLIST.some(allowed => host === allowed || host.endsWith('.' + allowed));
+}
+
+function coverCacheKey(url) {
+    return crypto.createHash('sha1').update(url).digest('hex').slice(0, 24);
+}
+
+async function fetchCoverToCache(url) {
+    const key = coverCacheKey(url);
+    const existing = fs.existsSync(COVER_CACHE_DIR) ? fs.readdirSync(COVER_CACHE_DIR).find(name => name === key || name.startsWith(key + '.')) : null;
+    if (existing) return path.join(COVER_CACHE_DIR, existing);
+    if (coverInFlight.has(key)) return coverInFlight.get(key);
+
+    const task = (async () => {
+        fs.mkdirSync(COVER_CACHE_DIR, { recursive: true });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+            const response = await fetch(url, {
+                signal: controller.signal,
+                redirect: 'follow',
+                headers: { 'User-Agent': 'Mozilla/5.0 (laozig archive cover cache)' }
+            });
+            if (!response.ok) throw new Error(`cover_http_${response.status}`);
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (contentType && !contentType.startsWith('image/')) throw new Error('cover_not_image');
+            const buffer = Buffer.from(await response.arrayBuffer());
+            if (!buffer.length || buffer.length > COVER_MAX_BYTES) throw new Error('cover_size_invalid');
+            const ext = contentType.includes('png') ? '.png' : contentType.includes('webp') ? '.webp' : contentType.includes('gif') ? '.gif' : '.jpg';
+            const target = path.join(COVER_CACHE_DIR, key + ext);
+            const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`;
+            fs.writeFileSync(tempPath, buffer);
+            fs.renameSync(tempPath, target);
+            return target;
+        } finally {
+            clearTimeout(timer);
+            coverInFlight.delete(key);
+        }
+    })();
+
+    coverInFlight.set(key, task);
+    return task;
+}
+
 function getSiteOrigin(req) {
     const forwardedProto = (req.get('x-forwarded-proto') || '').split(',')[0].trim();
     const protocol = forwardedProto || req.protocol || 'http';
@@ -682,6 +744,32 @@ app.get('/sitemap.xml', (req, res) => {
         res.type('application/xml').send(body);
     } catch (e) {
         res.status(500).send('Sitemap 生成失败');
+    }
+});
+
+app.get('/cover', async (req, res) => {
+    const target = typeof req.query.u === 'string' ? req.query.u : '';
+    if (!isAllowedCoverUrl(target)) {
+        res.status(404).type('text/plain').send('Not Found');
+        return;
+    }
+    try {
+        const filePath = await fetchCoverToCache(target);
+        const head = Buffer.alloc(12);
+        const fd = fs.openSync(filePath, 'r');
+        try { fs.readSync(fd, head, 0, 12, 0); } finally { fs.closeSync(fd); }
+        let mime = 'image/jpeg';
+        if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) mime = 'image/png';
+        else if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46) mime = 'image/gif';
+        else if (head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46) mime = 'image/webp';
+        res.set({
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Type': mime
+        });
+        res.sendFile(filePath);
+    } catch (e) {
+        res.status(404).type('text/plain').send('Not Found');
     }
 });
 

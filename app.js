@@ -376,6 +376,12 @@ function getBlogExcerpt(blog) {
         .slice(0, 160);
 }
 
+function getBlogReadTimeText(blog) {
+    var text = String((blog && blog.content) || '').replace(/\s+/g, '');
+    var minutes = Math.max(1, Math.ceil(text.length / 500));
+    return minutes + ' 分钟阅读';
+}
+
 function setDocumentMeta(attribute, key, value) {
     var selector = 'meta[' + attribute + '="' + key + '"]';
     var meta = document.head.querySelector(selector);
@@ -684,6 +690,7 @@ function renderHome() {
     document.getElementById('statTools').textContent = data.tools.length;
     document.getElementById('statMoods').textContent = data.moods.length;
     document.getElementById('statBooks').textContent = data.books.length;
+    document.getElementById('statMovies').textContent = (data.movies || []).length;
     document.getElementById('aboutText').textContent = data.about;
     document.getElementById('heroSubtitle').textContent = data.subtitle || defaultData.subtitle;
     document.getElementById('heroTags').innerHTML = (data.tags || []).map(tag => '<span class="tag">' + escapeHtml(tag) + '</span>').join('');
@@ -959,7 +966,8 @@ function bookCoverColor(id) {
 function renderMediaCover(coverUrl, fallbackBg, badge, icon) {
     var img = '';
     if (coverUrl && /^https?:\/\//i.test(coverUrl)) {
-        img = '<img class="media-cover-img" src="' + escapeHtml(coverUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer">';
+        var proxied = '/cover?u=' + encodeURIComponent(coverUrl);
+        img = '<img class="media-cover-img" data-src="' + escapeHtml(proxied) + '" alt="" loading="lazy" decoding="async">';
     }
     return '<div class="media-cover" style="background:' + fallbackBg + '">' +
         img +
@@ -973,11 +981,32 @@ function bindMediaCoverImages(root) {
     root.querySelectorAll('.media-cover-img').forEach(function(img) {
         function markLoaded() { img.classList.add('loaded'); }
         function markFailed() { img.classList.add('failed'); }
-        if (img.complete) {
-            if (img.naturalWidth > 0) markLoaded(); else markFailed();
+        img.addEventListener('load', markLoaded);
+        img.addEventListener('error', markFailed);
+        if (img.getAttribute('src')) {
+            if (img.complete) {
+                if (img.naturalWidth > 0) markLoaded(); else markFailed();
+            }
+        } else if ('IntersectionObserver' in window) {
+            var observer = new IntersectionObserver(function(entries) {
+                entries.forEach(function(entry) {
+                    if (!entry.isIntersecting) return;
+                    var node = entry.target;
+                    var src = node.getAttribute('data-src');
+                    if (src) {
+                        node.setAttribute('src', src);
+                        node.removeAttribute('data-src');
+                    }
+                    observer.unobserve(node);
+                });
+            }, { rootMargin: '300px 0px' });
+            observer.observe(img);
         } else {
-            img.addEventListener('load', markLoaded);
-            img.addEventListener('error', markFailed);
+            var fallbackSrc = img.getAttribute('data-src');
+            if (fallbackSrc) {
+                img.setAttribute('src', fallbackSrc);
+                img.removeAttribute('data-src');
+            }
         }
     });
     if (!root.dataset.noteBound) {
@@ -1000,7 +1029,7 @@ function renderCinemaCard(m, viewMode, typeLabels, statusLabels) {
     var badge = '<span class="media-cover-type">' + escapeHtml(typeLabel) + '</span>' +
         (m.rating ? '<span class="media-cover-rating">' + m.rating + '</span>' : '');
     var cover = renderMediaCover(m.cover, movieCoverStyle(m.type, m.id), badge, TYPE_ICONS[m.type] || '🎬');
-    var stars = m.rating ? '<div class="movie-rating" aria-label="评分">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + '<span>' + m.rating + '/10</span></div>' : '';
+    var stars = m.rating ? '<div class="movie-rating" aria-label="评分">' + '\u2605'.repeat(Math.round(m.rating / 2)) + '\u2606'.repeat(5 - Math.round(m.rating / 2)) + '<span>' + m.rating + '</span></div>' : '';
     var metaLines = [
         m.director ? '<div class="movie-meta-line"><span class="movie-meta-label">导演</span><span class="movie-meta-value">' + escapeHtml(m.director) + '</span></div>' : '',
         m.cast ? '<div class="movie-meta-line"><span class="movie-meta-label">主演</span><span class="movie-meta-value">' + escapeHtml(m.cast) + '</span></div>' : ''
@@ -1113,7 +1142,14 @@ function renderCinema(filter, statusFilter, page) {
     document.getElementById('movieCount').textContent = '共 ' + filtered.length + ' 部' + (totalPages > 1 ? ' · 第 ' + state.page + '/' + totalPages + ' 页' : '');
     grid.className = viewMode === 'list' ? 'movie-list' : 'movie-grid';
     if (filtered.length === 0) {
-        grid.innerHTML = '<div class="card"><p style="text-align:center;color:var(--text-secondary);">' + (state.query || state.type !== 'all' || state.status !== 'all' ? '没有符合条件的影视记录' : '暂无影视记录') + '</p></div>';
+        var hasFilter = state.query || state.type !== 'all' || state.status !== 'all';
+        grid.innerHTML = '<div class="card empty-state"><p>' + (hasFilter ? '没有符合条件的影视记录' : '暂无影视记录') + '</p>' + (hasFilter ? '<button type="button" class="filter-btn" id="movieResetFilters">清除筛选</button>' : '') + '</div>';
+        var resetBtn = document.getElementById('movieResetFilters');
+        if (resetBtn) resetBtn.addEventListener('click', function() {
+            state.query = ''; state.type = 'all'; state.status = 'all'; state.page = 1;
+            if (searchInput) searchInput.value = '';
+            renderCinema('all', 'all');
+        });
         renderPagination('moviePagination', 1, 1, function() {});
         return;
     }
@@ -1205,7 +1241,14 @@ function renderBookshelf(filter, page) {
     var pageItems = filtered.slice(start, start + BOOK_PAGE_SIZE);
     document.getElementById('bookCount').textContent = '共 ' + filtered.length + ' 本' + (totalPages > 1 ? ' · 第 ' + state.page + '/' + totalPages + ' 页' : '');
     if (filtered.length === 0) {
-        grid.innerHTML = '<div class="card"><p style="text-align:center;color:var(--text-secondary);">' + (state.query || state.status !== 'all' ? '没有符合条件的书籍' : '暂无书籍') + '</p></div>';
+        var hasBookFilter = state.query || state.status !== 'all';
+        grid.innerHTML = '<div class="card empty-state"><p>' + (hasBookFilter ? '没有符合条件的书籍' : '暂无书籍') + '</p>' + (hasBookFilter ? '<button type="button" class="filter-btn" id="bookResetFilters">清除筛选</button>' : '') + '</div>';
+        var resetBookBtn = document.getElementById('bookResetFilters');
+        if (resetBookBtn) resetBookBtn.addEventListener('click', function() {
+            state.query = ''; state.status = 'all'; state.page = 1;
+            if (searchInput) searchInput.value = '';
+            renderBookshelf('all');
+        });
         renderPagination('bookPagination', 1, 1, function() {});
         return;
     }
@@ -2769,7 +2812,7 @@ function renderBlogListPaginated(filter) {
 
     var list = document.getElementById('blogList');
     list.innerHTML = pageItems.map(function(b) {
-        return '<div class="blog-item ripple-effect" data-id="' + b.id + '"><div class="blog-item-title">' + escapeHtml(b.title) + '</div><div class="blog-item-meta"><span>' + formatTime(b.created) + '</span>' + (b.category ? '<span class="blog-item-category">' + escapeHtml(b.category) + '</span>' : '') + (b.tags && b.tags.length ? '<div class="blog-item-tags">' + b.tags.map(tag => '<span>' + escapeHtml(tag) + '</span>').join('') + '</div>' : '') + '</div></div>';
+        return '<div class="blog-item ripple-effect" data-id="' + b.id + '"><div class="blog-item-title">' + escapeHtml(b.title) + '</div>' + (getBlogExcerpt(b) ? '<p class="blog-item-excerpt">' + escapeHtml(getBlogExcerpt(b)) + '</p>' : '') + '<div class="blog-item-meta"><span>' + formatTime(b.created) + '</span><span class="blog-item-readtime">' + getBlogReadTimeText(b) + '</span>' + (b.category ? '<span class="blog-item-category">' + escapeHtml(b.category) + '</span>' : '') + (b.tags && b.tags.length ? '<div class="blog-item-tags">' + b.tags.map(tag => '<span>' + escapeHtml(tag) + '</span>').join('') + '</div>' : '') + '</div></div>';
     }).join('');
     list.querySelectorAll('.blog-item').forEach(function(item) {
         item.addEventListener('click', function() { showBlogDetail(item.dataset.id); });
@@ -2829,7 +2872,7 @@ function renderBlogListByTag(tag) {
     }
     var list = document.getElementById('blogList');
     list.innerHTML = filtered.map(function(b) {
-        return '<div class="blog-item ripple-effect" data-id="' + b.id + '"><div class="blog-item-title">' + escapeHtml(b.title) + '</div><div class="blog-item-meta"><span>' + formatTime(b.created) + '</span>' + (b.category ? '<span class="blog-item-category">' + escapeHtml(b.category) + '</span>' : '') + (b.tags && b.tags.length ? '<div class="blog-item-tags">' + b.tags.map(t => '<span>' + escapeHtml(t) + '</span>').join('') + '</div>' : '') + '</div></div>';
+        return '<div class="blog-item ripple-effect" data-id="' + b.id + '"><div class="blog-item-title">' + escapeHtml(b.title) + '</div>' + (getBlogExcerpt(b) ? '<p class="blog-item-excerpt">' + escapeHtml(getBlogExcerpt(b)) + '</p>' : '') + '<div class="blog-item-meta"><span>' + formatTime(b.created) + '</span><span class="blog-item-readtime">' + getBlogReadTimeText(b) + '</span>' + (b.category ? '<span class="blog-item-category">' + escapeHtml(b.category) + '</span>' : '') + (b.tags && b.tags.length ? '<div class="blog-item-tags">' + b.tags.map(t => '<span>' + escapeHtml(t) + '</span>').join('') + '</div>' : '') + '</div></div>';
     }).join('');
     list.querySelectorAll('.blog-item').forEach(function(item) { item.addEventListener('click', function() { showBlogDetail(item.dataset.id); }); });
     document.getElementById('blogPagination').innerHTML = '';
